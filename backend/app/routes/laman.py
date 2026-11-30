@@ -18,9 +18,9 @@ router = APIRouter(prefix="/laman", tags=["laman"])
 
 
 def require_persatuan_admin(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    from .persatuan import is_persatuan_admin
-    if not is_persatuan_admin(db, user):
-        raise HTTPException(403, "Hanya admin atau MT/Biro yang dibenarkan")
+    from .persatuan import can
+    if not can(db, user, "can_laman"):
+        raise HTTPException(403, "Hanya admin, MT/Biro, atau Seki Laman yang dibenarkan")
     return user
 
 KINDS = ("pengumuman", "kebajikan", "event")   # 'kebajikan' ialah bahagian banner bawah (nama boleh diubah admin)

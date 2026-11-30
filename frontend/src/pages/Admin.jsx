@@ -883,9 +883,17 @@ function Users() {
       </div>
       <p className="small muted">{list.length} orang. Bendahari boleh urus bayaran ahli dan bayar driver sahaja. Pengguna perlu log keluar dan masuk semula selepas peranan ditukar.</p>
       {list.map((u) => (
-        <div className="row" key={u.id}>
-          <span className={u.active ? "" : "muted"}>{u.name}<br /><span className="small muted">{u.member_no} · {u.college || "-"}{u.block ? ` · blok ${u.block}` : ""}{u.checkpoint ? ` · 📍 ${u.checkpoint}` : ""} · <a href={`tel:${u.phone}`}>{u.phone}</a> · <a href={`https://wa.me/${(u.phone || "").replace(/\D/g, "").replace(/^0/, "60")}`} target="_blank" rel="noreferrer">WhatsApp</a>{u.credit_balance > 0 ? ` · kredit ${money(u.credit_balance)}` : ""}</span></span>
-          <span>
+        <div className="user-row" key={u.id}>
+          <div className={`user-info ${u.active ? "" : "muted"}`}>
+            <b>{u.name}</b>
+            <div className="small muted user-meta">
+              {u.member_no} · {u.college || "-"}{u.block ? ` · blok ${u.block}` : ""}{u.checkpoint ? ` · 📍 ${u.checkpoint}` : ""}
+              <br />
+              <a href={`tel:${u.phone}`}>{u.phone}</a> · <a href={`https://wa.me/${(u.phone || "").replace(/\D/g, "").replace(/^0/, "60")}`} target="_blank" rel="noreferrer">WhatsApp</a>
+              {u.credit_balance > 0 ? ` · kredit ${money(u.credit_balance)}` : ""}
+            </div>
+          </div>
+          <div className="user-actions">
             <select value={u.role} onChange={(e) => setRole(u, e.target.value)} style={{ width: "auto" }}>
               <option value="member">Ahli</option><option value="driver">Driver</option><option value="admin">Admin</option>
             </select>
@@ -893,7 +901,7 @@ function Users() {
             <button className="link" onClick={() => reset(u)}>Reset</button>
             <button className="link" onClick={() => setTreasurer(u)}>{u.is_treasurer ? "✓ Bendahari" : "Jadi bendahari"}</button>
             <button className="link" onClick={() => delUser(u)}>Padam</button>
-          </span>
+          </div>
         </div>
       ))}
     </section>

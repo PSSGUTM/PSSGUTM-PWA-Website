@@ -20,10 +20,13 @@ export default function Persatuan() {
   if (!me) return <p className="muted">Memuatkan…</p>;
   const p = me.perms;
   const tabs = [];
-  if (p.admin) tabs.push(["ahli", "Ahli"], ["tamat", "Tamat"], ["import", "Import"], ["bengkung", "Bengkung"], ["biro", "Biro"], ["laman", "Laman"]);
+  if (p.admin || p.members) tabs.push(["ahli", "Ahli"], ["tamat", "Tamat"], ["import", "Import"], ["bengkung", "Bengkung"]);
+  if (p.admin) tabs.push(["biro", "Biro"]);
+  if (p.admin || p.laman) tabs.push(["laman", "Laman"]);
   if (p.attendance) tabs.push(["hadir", "Kehadiran"]);
   if (p.inventory) tabs.push(["inv", "Inventori"]);
   if (p.admin || p.merchandise) tabs.push(["bku", "Merchandise (BKU)"]);
+  if (p.admin || p.finance) tabs.push(["kewangan", "Kewangan"]);
   if (tabs.length === 0) return <div className="note small">Bahagian ini untuk admin dan pemegang jawatan sahaja.</div>;
   const cur = tab && tabs.some(([k]) => k === tab) ? tab : tabs[0][0];
   return (
@@ -40,6 +43,7 @@ export default function Persatuan() {
       {cur === "hadir" && <Kehadiran />}
       {cur === "inv" && <Inventori />}
       {cur === "bku" && <MerchandiseBKUAdmin />}
+      {cur === "kewangan" && <Kewangan />}
     </div>
   );
 }
@@ -414,23 +418,55 @@ function Biro() {
   if (!biros) return <p className="muted">Memuatkan…</p>;
   const tops = biros.filter((b) => !b.parent_id);
   const sorted = sortBiros(biros);
-  const save = (b, patch) => api.put(`/persatuan/biros/${b.id}`, { name: b.name, parent_id: b.parent_id, can_attendance: b.can_attendance, can_inventory: b.can_inventory, ...patch }).then(load).catch(fail);
+  const save = (b, patch) => api.put(`/persatuan/biros/${b.id}`, {
+    name: b.name,
+    parent_id: b.parent_id,
+    can_attendance: !!b.can_attendance,
+    can_inventory: !!b.can_inventory,
+    can_merchandise: !!b.can_merchandise,
+    can_members: !!b.can_members,
+    can_laman: !!b.can_laman,
+    can_finance: !!b.can_finance,
+    ...patch
+  }).then(load).catch(fail);
+
+  const PERM_BTNS = [
+    ["can_attendance", "Kehadiran"],
+    ["can_inventory", "Inventori"],
+    ["can_merchandise", "Merchandise"],
+    ["can_members", "Ahli"],
+    ["can_laman", "Laman"],
+    ["can_finance", "Kewangan"],
+  ];
+
   return (
     <div>
       <div className="card">
         <h3>Biro dan sekretariat (seki)</h3>
-        <p className="small muted">Pemegang jawatan semasa dalam biro (atau seki di bawahnya) yang diberi kebenaran boleh urus kehadiran atau inventori.</p>
+        <p className="small muted">
+          <b>MT & Biro</b> boleh akses semua bahagian pengurusan persatuan (MT & Biro BKK juga auto jadi admin transport).{" "}
+          <b>Sekretariat (Seki)</b> hanya boleh akses bahagian yang dipilih di bawah sahaja.
+        </p>
         {sorted.map((b) => (
-          <div key={b.id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: ".6rem", padding: ".7rem 0", borderBottom: "1px solid var(--line)", ...(b.parent_id ? { paddingLeft: 18 } : {}) }}>
-            <div style={{ flex: "1 1 120px", minWidth: 100 }}>
-              <b style={{ fontSize: "1rem" }}>{b.name}</b>
-              {b.parent_id && <span className="small muted"> (seki bawah {biros.find((x) => x.id === b.parent_id)?.name || ""})</span>}
+          <div key={b.id} className={`biro-item ${b.parent_id ? "is-seki" : ""}`}>
+            <div className="biro-head">
+              <div>
+                <b style={{ fontSize: "1rem" }}>{b.name}</b>{" "}
+                {b.parent_id ? (
+                  <span className="small muted">(seki bawah {biros.find((x) => x.id === b.parent_id)?.name || ""})</span>
+                ) : (
+                  <span className="chip" style={{ fontSize: ".72rem" }}>MT / Biro · Akses penuh</span>
+                )}
+              </div>
+              <div className="biro-actions">
+                <button className="link" onClick={() => { const n = prompt("Nama baharu", b.name); if (n && n.trim()) save(b, { name: n }); }}>Ubah</button>
+                <button className="link" style={{ color: "#e74c3c" }} onClick={() => confirm(`Padam ${b.name}?`) && api.del(`/persatuan/biros/${b.id}`).then(load).catch(fail)}>Padam</button>
+              </div>
             </div>
-            <div className="seg" style={{ flexWrap: "wrap", marginLeft: "auto" }}>
-              <button className={b.can_attendance ? "on" : ""} onClick={() => save(b, { can_attendance: !b.can_attendance })}>Kehadiran</button>
-              <button className={b.can_inventory ? "on" : ""} onClick={() => save(b, { can_inventory: !b.can_inventory })}>Inventori</button>
-              <button onClick={() => { const n = prompt("Nama baharu", b.name); if (n && n.trim()) save(b, { name: n }); }}>Ubah</button>
-              <button onClick={() => confirm(`Padam ${b.name}?`) && api.del(`/persatuan/biros/${b.id}`).then(load).catch(fail)}>Padam</button>
+            <div className="seg biro-perms">
+              {PERM_BTNS.map(([key, label]) => (
+                <button key={key} className={b[key] ? "on" : ""} onClick={() => save(b, { [key]: !b[key] })}>{label}</button>
+              ))}
             </div>
           </div>
         ))}
@@ -888,6 +924,354 @@ function MerchandiseBKUAdmin() {
           <label className="small">Penerangan ringkas<textarea rows={2} placeholder="Saiz, warna, maklumat tempahan..." value={nf.description} onChange={(e) => setNf({ ...nf, description: e.target.value })} /></label>
           <button className="btn">Tambah ke katalog BKU</button>
         </form>
+      )}
+    </div>
+  );
+}
+
+
+/* ---------- Kewangan & Yuran Persatuan (Admin / Bendahari) ---------- */
+function Kewangan() {
+  const toast = useToast();
+  const [sub, setSub] = useState("ringkasan"); // ringkasan | yuran | caj
+  const [summary, loadSummary] = useLoad("/persatuan/charges/summary");
+  const [fees, loadFees] = useLoad("/persatuan/fees");
+  const [charges, setCharges] = useState(null);
+  const [filterFee, setFilterFee] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [editFee, setEditFee] = useState(null);
+  const [nf, setNf] = useState({ title: "", session: "", amount: "", description: "", due_date: "", active: true });
+  const [assignModal, setAssignModal] = useState(null); // fee object for selective assign
+  const [searchP, setSearchP] = useState("");
+  const [foundP, setFoundP] = useState([]);
+  const [pickedP, setPickedP] = useState([]);
+
+  const loadCharges = () => {
+    const params = new URLSearchParams();
+    if (filterFee) params.set("fee_id", filterFee);
+    if (filterStatus) params.set("status", filterStatus);
+    api.get(`/persatuan/charges?${params.toString()}`).then(setCharges).catch(fail);
+  };
+
+  useEffect(() => { loadCharges(); }, [filterFee, filterStatus]);
+
+  useEffect(() => {
+    if (!assignModal || searchP.length < 2) { setFoundP([]); return; }
+    const t = setTimeout(() => api.get(`/persatuan/people/search?q=${encodeURIComponent(searchP)}`).then(setFoundP).catch(() => {}), 250);
+    return () => clearTimeout(t);
+  }, [searchP, assignModal]);
+
+  const reloadAll = () => { loadSummary(); loadFees(); loadCharges(); };
+
+  const viewReceipt = async (cid) => {
+    try {
+      const u = await api.blobUrl(`/persatuan/charges/${cid}/receipt`);
+      window.open(u, "_blank");
+    } catch (e) { fail(e); }
+  };
+
+  const setChargeStatus = async (cid, status, note = "") => {
+    try {
+      await api.put(`/persatuan/charges/${cid}/status`, { status, note });
+      toast(status === "paid" ? "Bayaran disahkan ✅" : status === "rejected" ? "Bayaran ditolak" : "Status dikemas kini");
+      reloadAll();
+    } catch (e) { fail(e); }
+  };
+
+  const delCharge = async (cid) => {
+    if (!confirm("Padam caj ini daripada rekod ahli?")) return;
+    try {
+      await api.del(`/persatuan/charges/${cid}`);
+      toast("Caj dipadam");
+      reloadAll();
+    } catch (e) { fail(e); }
+  };
+
+  const saveNewFee = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post("/persatuan/fees", {
+        ...nf,
+        amount: Number(nf.amount || 0),
+        due_date: nf.due_date || null,
+      });
+      setNf({ title: "", session: "", amount: "", description: "", due_date: "", active: true });
+      toast("Jenis yuran ditambah ✅");
+      reloadAll();
+    } catch (e2) { fail(e2); }
+  };
+
+  const saveEditFee = async (e) => {
+    e.preventDefault();
+    try {
+      await api.put(`/persatuan/fees/${editFee.id}`, {
+        ...editFee,
+        amount: Number(editFee.amount || 0),
+        due_date: editFee.due_date || null,
+      });
+      setEditFee(null);
+      toast("Yuran dikemas kini ✅");
+      reloadAll();
+    } catch (e2) { fail(e2); }
+  };
+
+  const assignAll = async (fee) => {
+    if (!confirm(`Kenakan "${fee.title}" (RM${Number(fee.amount).toFixed(2)}) kepada SEMUA ahli aktif (SG) yang belum dikenakan?`)) return;
+    try {
+      const res = await api.post(`/persatuan/fees/${fee.id}/assign`, { all_active: true });
+      toast(`Dikenakan kepada ${res.added} ahli ✅`);
+      reloadAll();
+    } catch (e) { fail(e); }
+  };
+
+  const assignSelected = async () => {
+    if (!assignModal || pickedP.length === 0) return;
+    try {
+      const res = await api.post(`/persatuan/fees/${assignModal.id}/assign`, { person_ids: pickedP.map((x) => x.id) });
+      toast(`Dikenakan kepada ${res.added} ahli ✅`);
+      setAssignModal(null);
+      setPickedP([]);
+      setSearchP("");
+      reloadAll();
+    } catch (e) { fail(e); }
+  };
+
+  const delFee = async (fee) => {
+    if (!confirm(`Padam jenis yuran "${fee.title}"?`)) return;
+    try {
+      await api.del(`/persatuan/fees/${fee.id}`);
+      toast("Yuran dipadam");
+      reloadAll();
+    } catch (e) { fail(e); }
+  };
+
+  const pendingList = (charges || []).filter((c) => c.status === "pending");
+  const filteredCharges = (charges || []).filter((c) => {
+    if (!q.trim()) return true;
+    const ql = q.toLowerCase();
+    return (c.person_name || "").toLowerCase().includes(ql) || (c.member_no || "").toLowerCase().includes(ql) || (c.title || "").toLowerCase().includes(ql);
+  });
+
+  const STATUS_BADGE = {
+    paid: ["ok", "Dibayar"],
+    pending: ["warn", "Menunggu Semakan"],
+    unpaid: ["bad", "Belum Bayar"],
+    rejected: ["bad", "Ditolak"],
+    waived: ["", "Dikecualikan"],
+  };
+
+  return (
+    <div>
+      <div className="seg" style={{ marginBottom: ".8rem", flexWrap: "wrap" }}>
+        <button className={sub === "ringkasan" ? "on" : ""} onClick={() => setSub("ringkasan")}>
+          Ringkasan {pendingList.length > 0 && `(${pendingList.length})`}
+        </button>
+        <button className={sub === "yuran" ? "on" : ""} onClick={() => setSub("yuran")}>Tetapan Yuran</button>
+        <button className={sub === "caj" ? "on" : ""} onClick={() => setSub("caj")}>Semua Caj Ahli</button>
+      </div>
+
+      {sub === "ringkasan" && (
+        <div>
+          {summary && (
+            <div className="fin-admin-grid">
+              <div className="card fin-kpi">
+                <span className="small muted">Jumlah Dikenakan</span>
+                <b>RM {Number(summary.total_owed || 0).toFixed(2)}</b>
+              </div>
+              <div className="card fin-kpi ok">
+                <span className="small muted">Sudah Dikutip</span>
+                <b>RM {Number(summary.total_paid || 0).toFixed(2)}</b>
+              </div>
+              <div className="card fin-kpi bad">
+                <span className="small muted">Tertunggak</span>
+                <b>RM {Number(summary.total_outstanding || 0).toFixed(2)}</b>
+              </div>
+              <div className="card fin-kpi">
+                <span className="small muted">Dikecualikan</span>
+                <b>RM {Number(summary.total_waived || 0).toFixed(2)}</b>
+              </div>
+            </div>
+          )}
+
+          {pendingList.length > 0 && (
+            <div className="card" style={{ borderColor: "rgba(212,169,78,0.45)" }}>
+              <h3>⏳ Menunggu Pengesahan ({pendingList.length})</h3>
+              {pendingList.map((c) => (
+                <div key={c.id} className="fin-charge-row">
+                  <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+                    <b>{c.person_name}</b> <span className="small muted">({c.member_no})</span><br />
+                    <span className="small">{c.title}{c.session ? ` · ${c.session}` : ""} — <b style={{ color: "var(--primary)" }}>RM {Number(c.amount).toFixed(2)}</b></span><br />
+                    <span className="small muted">
+                      {c.payment_method || "Transfer"}{c.payment_note ? ` · ${c.payment_note}` : ""}
+                      {c.paid_at ? ` · ${fmtDate(c.paid_at.slice(0, 10))}` : ""}
+                    </span>
+                  </div>
+                  <div className="seg" style={{ flexWrap: "wrap" }}>
+                    {c.receipt_file && <button onClick={() => viewReceipt(c.id)}>📄 Resit</button>}
+                    <button className="on" onClick={() => setChargeStatus(c.id, "paid")}>✓ Sahkan</button>
+                    <button onClick={() => { const r = prompt("Sebab penolakan (cth: resit kabur / jumlah tak cukup):"); if (r !== null) setChargeStatus(c.id, "rejected", r); }}>✗ Tolak</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="card">
+            <h3>📊 Kutipan Mengikut Yuran</h3>
+            {!summary ? <p className="muted">Memuatkan…</p> : summary.fees.length === 0 ? (
+              <p className="small muted">Belum ada yuran dicipta. Pergi ke tab "Tetapan Yuran" untuk mula.</p>
+            ) : (
+              summary.fees.map((f) => {
+                const pct = f.total > 0 ? Math.min(100, Math.round((f.paid / f.total) * 100)) : 0;
+                return (
+                  <div key={f.fee_id} style={{ padding: ".65rem 0", borderBottom: "1px solid var(--line)" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: ".5rem", flexWrap: "wrap" }}>
+                      <span><b>{f.title}</b> {f.session && <span className="chip">{f.session}</span>}</span>
+                      <span className="small"><b>RM {Number(f.paid).toFixed(2)}</b> / RM {Number(f.total).toFixed(2)} ({f.members} ahli)</span>
+                    </div>
+                    <div className="fin-progress-bar" style={{ marginTop: ".4rem", height: 6 }}>
+                      <div className="fin-progress-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <div className="small muted" style={{ marginTop: ".25rem" }}>
+                      Tertunggak: RM {Number(f.unpaid).toFixed(2)} · Dikecualikan: RM {Number(f.waived).toFixed(2)} ({pct}%)
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {sub === "yuran" && (
+        <div>
+          {assignModal && (
+            <div className="card" style={{ borderColor: "var(--primary)" }}>
+              <h3>Kenakan "{assignModal.title}" kepada ahli tertentu</h3>
+              <input placeholder="Cari nama atau no. ahli..." value={searchP} onChange={(e) => setSearchP(e.target.value)} />
+              {foundP.map((p) => (
+                <div key={p.id} className="row small" style={{ cursor: "pointer" }} onClick={() => {
+                  if (!pickedP.some((x) => x.id === p.id)) setPickedP([...pickedP, p]);
+                  setSearchP(""); setFoundP([]);
+                }}>
+                  <span>+ {p.name}</span><span className="muted">{p.member_no}</span>
+                </div>
+              ))}
+              {pickedP.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: ".35rem", margin: ".6rem 0" }}>
+                  {pickedP.map((p) => (
+                    <span key={p.id} className="chip" style={{ cursor: "pointer" }} onClick={() => setPickedP(pickedP.filter((x) => x.id !== p.id))}>
+                      {p.name} ✕
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="actions">
+                <button className="btn" disabled={pickedP.length === 0} onClick={assignSelected}>Kenakan ({pickedP.length} ahli)</button>
+                <button className="btn ghost" onClick={() => { setAssignModal(null); setPickedP([]); }}>Batal</button>
+              </div>
+            </div>
+          )}
+
+          {editFee ? (
+            <form className="card" onSubmit={saveEditFee}>
+              <h3>Ubah Yuran: {editFee.title}</h3>
+              <label className="small">Nama Yuran<input required value={editFee.title} onChange={(e) => setEditFee({ ...editFee, title: e.target.value })} /></label>
+              <div style={{ display: "flex", gap: ".8rem", flexWrap: "wrap" }}>
+                <label className="small" style={{ flex: "1 1 120px" }}>Sesi (cth 2026/2027)<input value={editFee.session} onChange={(e) => setEditFee({ ...editFee, session: e.target.value })} /></label>
+                <label className="small" style={{ flex: "1 1 120px" }}>Harga (RM)<input type="number" step="0.01" min="0" required value={editFee.amount} onChange={(e) => setEditFee({ ...editFee, amount: e.target.value })} /></label>
+              </div>
+              <label className="small">Tarikh Akhir (pilihan)<input type="date" value={editFee.due_date || ""} onChange={(e) => setEditFee({ ...editFee, due_date: e.target.value })} /></label>
+              <label className="small">Penerangan<textarea rows={2} value={editFee.description} onChange={(e) => setEditFee({ ...editFee, description: e.target.value })} /></label>
+              <div className="actions">
+                <button className="btn">Simpan</button>
+                <button type="button" className="btn ghost" onClick={() => setEditFee(null)}>Batal</button>
+              </div>
+            </form>
+          ) : (
+            <form className="card" onSubmit={saveNewFee}>
+              <h3>+ Tetapkan Yuran / Bayaran Baharu</h3>
+              <label className="small">Nama Yuran (cth: Yuran Ahli, Kad Keahlian, Baju Rasmi)<input required value={nf.title} onChange={(e) => setNf({ ...nf, title: e.target.value })} /></label>
+              <div style={{ display: "flex", gap: ".8rem", flexWrap: "wrap" }}>
+                <label className="small" style={{ flex: "1 1 120px" }}>Sesi (cth 2026/2027)<input value={nf.session} onChange={(e) => setNf({ ...nf, session: e.target.value })} /></label>
+                <label className="small" style={{ flex: "1 1 120px" }}>Harga (RM)<input type="number" step="0.01" min="0" required value={nf.amount} onChange={(e) => setNf({ ...nf, amount: e.target.value })} /></label>
+              </div>
+              <label className="small">Tarikh Akhir (pilihan)<input type="date" value={nf.due_date} onChange={(e) => setNf({ ...nf, due_date: e.target.value })} /></label>
+              <label className="small">Penerangan (pilihan)<input value={nf.description} onChange={(e) => setNf({ ...nf, description: e.target.value })} /></label>
+              <button className="btn">Cipta Yuran</button>
+            </form>
+          )}
+
+          <div className="card">
+            <h3>Senarai Jenis Yuran ({fees?.length || 0})</h3>
+            {!fees ? <p className="muted">Memuatkan…</p> : fees.length === 0 ? (
+              <p className="small muted">Tiada yuran didaftarkan lagi.</p>
+            ) : (
+              fees.map((f) => (
+                <div key={f.id} className="fin-charge-row">
+                  <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+                    <b>{f.title}</b> {f.session && <span className="chip">{f.session}</span>}<br />
+                    <span className="small" style={{ color: "var(--primary)" }}><b>RM {Number(f.amount).toFixed(2)}</b></span>
+                    {f.due_date && <span className="small muted"> · Akhir {fmtDate(f.due_date)}</span>}
+                    {f.description && <div className="small muted">{f.description}</div>}
+                  </div>
+                  <div className="seg" style={{ flexWrap: "wrap" }}>
+                    <button className="on" onClick={() => assignAll(f)}>+ Semua Ahli</button>
+                    <button onClick={() => { setAssignModal(f); setPickedP([]); }}>+ Pilih Ahli</button>
+                    <button onClick={() => setEditFee({ ...f, due_date: f.due_date || "" })}>Ubah</button>
+                    <button style={{ color: "#e74c3c" }} onClick={() => delFee(f)}>Padam</button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {sub === "caj" && (
+        <div className="card">
+          <h3>Senarai Caj &amp; Bayaran Ahli</h3>
+          <input placeholder="Cari nama, no. ahli atau yuran…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap", margin: ".5rem 0 .8rem" }}>
+            <select style={{ flex: "1 1 140px" }} value={filterFee} onChange={(e) => setFilterFee(e.target.value)}>
+              <option value="">Semua yuran</option>
+              {(fees || []).map((f) => <option key={f.id} value={f.id}>{f.title} ({f.session || "-"})</option>)}
+            </select>
+            <select style={{ flex: "1 1 140px" }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+              <option value="">Semua status</option>
+              <option value="unpaid">Belum Bayar</option>
+              <option value="pending">Menunggu Semakan</option>
+              <option value="paid">Dibayar</option>
+              <option value="rejected">Ditolak</option>
+              <option value="waived">Dikecualikan</option>
+            </select>
+          </div>
+          {!charges ? <p className="muted">Memuatkan…</p> : filteredCharges.length === 0 ? (
+            <p className="small muted">Tiada rekod caj.</p>
+          ) : (
+            filteredCharges.map((c) => {
+              const [cls, lbl] = STATUS_BADGE[c.status] || ["", c.status];
+              return (
+                <div key={c.id} className="fin-charge-row">
+                  <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+                    <b>{c.person_name}</b> <span className="small muted">{c.member_no}</span>{" "}
+                    <span className={`badge ${cls}`}>{lbl}</span><br />
+                    <span className="small">{c.title}{c.session ? ` · ${c.session}` : ""} — <b>RM {Number(c.amount).toFixed(2)}</b></span>
+                    {c.payment_note && <div className="small muted">{c.payment_method ? `${c.payment_method} · ` : ""}{c.payment_note}</div>}
+                  </div>
+                  <div className="seg" style={{ flexWrap: "wrap" }}>
+                    {c.receipt_file && <button onClick={() => viewReceipt(c.id)}>📄 Resit</button>}
+                    {c.status !== "paid" && <button className="on" onClick={() => setChargeStatus(c.id, "paid")}>✓ Lunas</button>}
+                    {c.status !== "waived" && <button onClick={() => setChargeStatus(c.id, "waived")}>Kecuali</button>}
+                    {c.status === "paid" && <button onClick={() => setChargeStatus(c.id, "unpaid")}>Batal Lunas</button>}
+                    <button style={{ color: "#e74c3c" }} onClick={() => delCharge(c.id)}>Padam</button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
       )}
     </div>
   );

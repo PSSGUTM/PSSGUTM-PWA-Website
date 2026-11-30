@@ -189,9 +189,10 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
     if user is None or not verify_password(data.password, user.password_hash) or not user.active:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Maklumat login salah")
 
-    # Jika emel pengguna tersenarai dalam ADMIN_EMAIL / ADMIN_EMAILS, auto-angkat menjadi Admin
-    if is_admin_email(user.email) and user.role != models.Role.admin:
-        user.role = models.Role.admin
+    # Jika emel pengguna tersenarai dalam ADMIN_EMAIL / ADMIN_EMAILS, auto-angkat menjadi Admin;
+    # selain itu selaraskan ikut jawatan MT / Biro BKK
+    from .persatuan import sync_transport_admin
+    if sync_transport_admin(db, user):
         db.commit()
         db.refresh(user)
 

@@ -78,6 +78,12 @@ def run_migrations():
     if "inv_items" in insp.get_table_names() and "image" not in {c["name"] for c in insp.get_columns("inv_items")}:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE inv_items ADD COLUMN image VARCHAR(255)"))
+    if "biros" in insp.get_table_names():
+        bicols = {c["name"] for c in insp.get_columns("biros")}
+        for name in ("can_merchandise", "can_members", "can_laman", "can_finance"):
+            if name not in bicols:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE biros ADD COLUMN {name} BOOLEAN DEFAULT FALSE"))
 
 
 def _drop_pickup_unique(insp):

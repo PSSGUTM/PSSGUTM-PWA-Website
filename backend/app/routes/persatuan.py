@@ -607,22 +607,90 @@ def person_of(db: Session, user: models.User) -> Person | None:
 
 
 def is_persatuan_admin(db: Session, user: models.User) -> bool:
-    """Admin utama (role == admin) ATAU pemegang jawatan aktif dalam Majlis Tertinggi (MT) / mana-mana Biro."""
+    """Admin utama (role == admin) ATAU pemegang jawatan aktif dalam Majlis Tertinggi (MT) atau Biro (bukan Seki)."""
     if user.role == models.Role.admin:
         return True
     p = person_of(db, user)
     if p is None:
         return False
     cur_sess = pp.session_now(db, svc.today_my())
-    # Semak sama ada orang ini memegang sebarang jawatan aktif (MT atau Biro)
+    # Hanya MT dan MT Biro (level in ("MT", "Biro")) dapat akses penuh; Sekretariat (Seki) hanya ikut kebenaran dipilih
     has_post = db.query(Post).filter(
         Post.person_id == p.id,
         Post.current.is_(True),
-        (Post.session == cur_sess) | (Post.session == "") | (Post.session.is_(None))
+        Post.level.in_(("MT", "Biro")),
+        (Post.session == cur_sess) | (Post.session == "") | (Post.session.is_(None)),
     ).first()
     if not has_post:
-        has_post = db.query(Post).filter_by(person_id=p.id, current=True).first()
+        has_post = db.query(Post).filter(
+            Post.person_id == p.id,
+            Post.current.is_(True),
+            Post.level.in_(("MT", "Biro")),
+        ).first()
     return has_post is not None
+
+
+def is_transport_admin_post(db: Session, person_id: int) -> bool:
+    """Semak sama ada ahli memegang jawatan aktif sebagai MT atau Biro BKK (auto admin transport)."""
+    cur_sess = pp.session_now(db, svc.today_my())
+    posts = db.query(Post).filter(
+        Post.person_id == person_id,
+        Post.current.is_(True),
+        Post.level.in_(("MT", "Biro")),
+        (Post.session == cur_sess) | (Post.session == "") | (Post.session.is_(None)),
+    ).all()
+    if not posts:
+        posts = db.query(Post).filter(
+            Post.person_id == person_id,
+            Post.current.is_(True),
+            Post.level.in_(("MT", "Biro")),
+        ).all()
+    for post in posts:
+        if post.level == "MT":
+            return True
+        if post.level == "Biro" and post.biro_id:
+            b = db.get(Biro, post.biro_id)
+            if b and b.parent_id is None and "BKK" in b.name.upper():
+                return True
+    return False
+
+
+def sync_transport_admin(db: Session, user: models.User) -> bool:
+    """Selaraskan peranan Admin Transport: hanya admin sistem, MT, dan Biro BKK sahaja menjadi admin transport."""
+    from .auth import is_admin_email
+    if is_admin_email(user.email):
+        if user.role != models.Role.admin:
+            user.role = models.Role.admin
+            return True
+        return False
+    p = person_of(db, user)
+    should_admin = is_transport_admin_post(db, p.id) if p else False
+    if should_admin:
+        if user.role != models.Role.admin:
+            user.role = models.Role.admin
+            return True
+    else:
+        if user.role == models.Role.admin:
+            has_vehicle = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
+            user.role = models.Role.driver if has_vehicle else models.Role.member
+            return True
+    return False
+
+
+def sync_transport_admin_for_person(db: Session, person_id: int) -> None:
+    """Cari akaun User bagi Person dan selaraskan status Admin Transport."""
+    p = db.get(Person, person_id)
+    if p is None:
+        return
+    conds = []
+    if p.email:
+        conds.append(func.lower(models.User.email) == p.email.strip().lower())
+    if p.member_no:
+        conds.append(models.User.member_no == p.member_no.strip().upper())
+    if not conds:
+        return
+    for u in db.query(models.User).filter(or_(*conds)).all():
+        sync_transport_admin(db, u)
 
 
 def require_persatuan_admin(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)) -> models.User:
@@ -632,33 +700,30 @@ def require_persatuan_admin(user: models.User = Depends(get_current_user), db: S
 
 
 def can(db: Session, user: models.User, flag: str) -> bool:
-    """Admin utama dan MT/Biro sentiasa boleh. Selain itu: semak flag kebenaran biro."""
+    """Admin utama dan MT/Biro sentiasa boleh akses semua. Seki boleh akses bahagian yang dipilih MT Biro sahaja."""
     if user.role == models.Role.admin or is_persatuan_admin(db, user):
+        return True
+    if flag == "can_finance" and user.is_treasurer:
         return True
     p = person_of(db, user)
     if p is None:
         return False
     cur_sess = pp.session_now(db, svc.today_my())
-    if flag == "can_attendance":      # semua pemegang jawatan semasa (jawatankuasa = MT + biro + seki) boleh ambil kehadiran
-        return db.query(Post).filter_by(person_id=p.id, session=cur_sess, current=True).first() is not None
-    if flag == "can_merchandise":
-        for post in db.query(Post).filter_by(person_id=p.id, session=cur_sess, current=True):
-            if not post.biro_id:
-                return True
-            b = db.get(Biro, post.biro_id) if post.biro_id else None
-            while b is not None:
-                if "BKU" in b.name.upper() or getattr(b, "can_merchandise", False):
-                    return True
-                b = db.get(Biro, b.parent_id) if b.parent_id else None
-        return False
-    for post in db.query(Post).filter_by(person_id=p.id, session=cur_sess, current=True):
-        if not post.biro_id:  # Majlis Tertinggi (MT) ada akses penuh (kehadiran & inventori)
+    posts = db.query(Post).filter(
+        Post.person_id == p.id,
+        Post.current.is_(True),
+        (Post.session == cur_sess) | (Post.session == "") | (Post.session.is_(None)),
+    ).all()
+    if not posts:
+        posts = db.query(Post).filter_by(person_id=p.id, current=True).all()
+    for post in posts:
+        if not post.biro_id:
+            continue
+        b = db.get(Biro, post.biro_id)
+        if b is None:
+            continue
+        if getattr(b, flag, False):
             return True
-        b = db.get(Biro, post.biro_id) if post.biro_id else None
-        while b is not None:
-            if getattr(b, flag):
-                return True
-            b = db.get(Biro, b.parent_id) if b.parent_id else None
     return False
 
 
@@ -707,9 +772,13 @@ def me(user: models.User = Depends(get_current_user), db: Session = Depends(get_
     is_admin = is_persatuan_admin(db, user)
     return {"person": person_out(db, p) if p else None, "posts": _posts_out(db, p.id) if p else [],
             "attended": n,
-            "perms": {"admin": is_admin, "attendance": can(db, user, "can_attendance") or is_admin,
+            "perms": {"admin": is_admin,
+                      "attendance": can(db, user, "can_attendance") or is_admin,
                       "inventory": can(db, user, "can_inventory") or is_admin,
-                      "merchandise": can(db, user, "can_merchandise") or is_admin}}
+                      "merchandise": can(db, user, "can_merchandise") or is_admin,
+                      "members": can(db, user, "can_members") or is_admin,
+                      "laman": can(db, user, "can_laman") or is_admin,
+                      "finance": can(db, user, "can_finance") or is_admin}}
 
 
 @router.get("/me/belts")
@@ -737,7 +806,7 @@ def list_belts(user: models.User = Depends(get_current_user), db: Session = Depe
             for b in db.query(BeltLevel).order_by(BeltLevel.rank, BeltLevel.id)]
 
 
-@router.post("/belts", dependencies=[Depends(require_persatuan_admin)])
+@router.post("/belts", dependencies=[Depends(need("can_members"))])
 def add_belt(data: BeltIn, db: Session = Depends(get_db)):
     name = data.name.strip()
     if db.query(BeltLevel).filter(func.lower(BeltLevel.name) == name.lower()).first():
@@ -749,7 +818,7 @@ def add_belt(data: BeltIn, db: Session = Depends(get_db)):
     return {"id": b.id}
 
 
-@router.put("/belts/order", dependencies=[Depends(require_persatuan_admin)])
+@router.put("/belts/order", dependencies=[Depends(need("can_members"))])
 def order_belts(ids: list[int], db: Session = Depends(get_db)):
     for i, bid in enumerate(ids):
         b = db.get(BeltLevel, bid)
@@ -759,7 +828,7 @@ def order_belts(ids: list[int], db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.put("/belts/{bid}", dependencies=[Depends(require_persatuan_admin)])
+@router.put("/belts/{bid}", dependencies=[Depends(need("can_members"))])
 def rename_belt(bid: int, data: BeltIn, db: Session = Depends(get_db)):
     b = db.get(BeltLevel, bid)
     if b is None:
@@ -773,7 +842,7 @@ def rename_belt(bid: int, data: BeltIn, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
-@router.delete("/belts/{bid}", dependencies=[Depends(require_persatuan_admin)])
+@router.delete("/belts/{bid}", dependencies=[Depends(need("can_members"))])
 def delete_belt(bid: int, db: Session = Depends(get_db)):
     if db.query(Person).filter_by(belt_id=bid).count():
         raise HTTPException(400, "Masih ada ahli pada peringkat ini. Tukar peringkat mereka dahulu.")
@@ -903,7 +972,7 @@ def sync_person_to_roster(db: Session, p: Person, old_mno: str | None = None):
         pass
 
 
-@router.get("/people", dependencies=[Depends(require_persatuan_admin)])
+@router.get("/people", dependencies=[Depends(need("can_members"))])
 def list_people(q: str = "", kind: str = "", due: bool = False, limit: int = 300, offset: int = 0,
                 db: Session = Depends(get_db)):
     if db.query(Person).count() == 0:
@@ -938,7 +1007,7 @@ def search_people(q: str = "", user: models.User = Depends(get_current_user), db
     return [{"id": p.id, "name": p.name, "member_no": p.member_no, "kind": p.kind} for p in rows]
 
 
-@router.post("/people", dependencies=[Depends(require_persatuan_admin)])
+@router.post("/people", dependencies=[Depends(need("can_members"))])
 def create_person(data: PersonIn, db: Session = Depends(get_db)):
     if db.query(Person).filter(func.lower(Person.email) == data.email.strip().lower()).first():
         raise HTTPException(409, "Emel itu sudah ada dalam senarai")
@@ -954,7 +1023,7 @@ def create_person(data: PersonIn, db: Session = Depends(get_db)):
     return person_out(db, p)
 
 
-@router.put("/people/{pid}", dependencies=[Depends(require_persatuan_admin)])
+@router.put("/people/{pid}", dependencies=[Depends(need("can_members"))])
 def update_person(pid: int, data: PersonIn, db: Session = Depends(get_db)):
     p = db.get(Person, pid)
     if p is None:
@@ -972,7 +1041,7 @@ def update_person(pid: int, data: PersonIn, db: Session = Depends(get_db)):
     return person_out(db, p)
 
 
-@router.get("/people/{pid}", dependencies=[Depends(require_persatuan_admin)])
+@router.get("/people/{pid}", dependencies=[Depends(need("can_members"))])
 def get_person(pid: int, db: Session = Depends(get_db)):
     p = db.get(Person, pid)
     if p is None:
@@ -981,7 +1050,7 @@ def get_person(pid: int, db: Session = Depends(get_db)):
             "attended": db.query(AttendRecord).filter_by(person_id=pid).count()}
 
 
-@router.delete("/people/{pid}", dependencies=[Depends(require_persatuan_admin)])
+@router.delete("/people/{pid}", dependencies=[Depends(need("can_members"))])
 def delete_person(pid: int, db: Session = Depends(get_db)):
     p = db.get(Person, pid)
     if p is None:
@@ -1153,7 +1222,7 @@ class ConvertIn(BaseModel):
     new_end: date | None = None
 
 
-@router.get("/conversions", dependencies=[Depends(require_persatuan_admin)])
+@router.get("/conversions", dependencies=[Depends(need("can_members"))])
 def conversions(db: Session = Depends(get_db)):
     today = svc.today_my()
     rows = (db.query(Person).filter(Person.kind == "SG", Person.study_end.isnot(None), Person.study_end <= today,
@@ -1161,7 +1230,7 @@ def conversions(db: Session = Depends(get_db)):
     return [person_out(db, p, today) for p in rows]
 
 
-@router.post("/conversions/{pid}", dependencies=[Depends(require_persatuan_admin)])
+@router.post("/conversions/{pid}", dependencies=[Depends(need("can_members"))])
 def convert(pid: int, data: ConvertIn, db: Session = Depends(get_db)):
     p = db.get(Person, pid)
     if p is None or p.kind != "SG":
@@ -1184,7 +1253,7 @@ def convert(pid: int, data: ConvertIn, db: Session = Depends(get_db)):
 
 # ---------------------------------------------------------------- import Excel
 
-@router.post("/import", dependencies=[Depends(require_persatuan_admin)])
+@router.post("/import", dependencies=[Depends(need("can_members"))])
 async def import_xlsx(file: UploadFile = File(...), dry_run: bool = Form(True), db: Session = Depends(get_db)):
     raw = await file.read(8_000_001)
     if len(raw) > 8_000_000:
@@ -1288,7 +1357,7 @@ CSV_ROSTER_COLS = {
 }
 
 
-@router.post("/import-csv", dependencies=[Depends(require_persatuan_admin)])
+@router.post("/import-csv", dependencies=[Depends(need("can_members"))])
 async def import_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
     """Import CSV ringkas (no ahli, nama, jantina, kolej, emel, telefon).
     Automatik kemas kini modul Persatuan (Person) DAN kelayakan pengangkutan (MemberRoster)."""
@@ -1432,20 +1501,31 @@ class BiroIn(BaseModel):
     parent_id: int | None = None
     can_attendance: bool = False
     can_inventory: bool = False
+    can_merchandise: bool = False
+    can_members: bool = False
+    can_laman: bool = False
+    can_finance: bool = False
 
 
 @router.get("/biros")
 def list_biros(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return [{"id": b.id, "name": b.name, "parent_id": b.parent_id, "can_attendance": b.can_attendance,
-             "can_inventory": b.can_inventory} for b in db.query(Biro).order_by(Biro.parent_id.isnot(None), Biro.name)]
+    return [{"id": b.id, "name": b.name, "parent_id": b.parent_id,
+             "can_attendance": b.can_attendance, "can_inventory": b.can_inventory,
+             "can_merchandise": bool(getattr(b, "can_merchandise", False)),
+             "can_members": bool(getattr(b, "can_members", False)),
+             "can_laman": bool(getattr(b, "can_laman", False)),
+             "can_finance": bool(getattr(b, "can_finance", False))}
+            for b in db.query(Biro).order_by(Biro.parent_id.isnot(None), Biro.name)]
 
 
 @router.post("/biros", dependencies=[Depends(require_persatuan_admin)])
 def add_biro(data: BiroIn, db: Session = Depends(get_db)):
     if db.query(Biro).filter(func.lower(Biro.name) == data.name.strip().lower()).first():
         raise HTTPException(409, "Nama itu sudah ada")
-    b = Biro(name=data.name.strip(), parent_id=data.parent_id, can_attendance=data.can_attendance,
-             can_inventory=data.can_inventory)
+    b = Biro(name=data.name.strip(), parent_id=data.parent_id,
+             can_attendance=data.can_attendance, can_inventory=data.can_inventory,
+             can_merchandise=data.can_merchandise, can_members=data.can_members,
+             can_laman=data.can_laman, can_finance=data.can_finance)
     db.add(b)
     db.commit()
     return {"id": b.id}
@@ -1461,6 +1541,8 @@ def edit_biro(bid: int, data: BiroIn, db: Session = Depends(get_db)):
         raise HTTPException(409, "Nama itu sudah ada")
     b.name, b.parent_id = data.name.strip(), (data.parent_id if data.parent_id != bid else None)
     b.can_attendance, b.can_inventory = data.can_attendance, data.can_inventory
+    b.can_merchandise, b.can_members = data.can_merchandise, data.can_members
+    b.can_laman, b.can_finance = data.can_laman, data.can_finance
     db.commit()
     return {"ok": True}
 
@@ -1494,6 +1576,8 @@ def add_post(data: PostIn, db: Session = Depends(get_db)):
     x = Post(person_id=data.person_id, session=data.session, level=data.level, biro_id=data.biro_id,
              title=data.title.strip(), current=data.current)
     db.add(x)
+    db.flush()
+    sync_transport_admin_for_person(db, data.person_id)
     db.commit()
     return {"id": x.id}
 
@@ -1504,6 +1588,8 @@ def edit_post(xid: int, current: bool, db: Session = Depends(get_db)):
     if x is None:
         raise HTTPException(404, "Tak jumpa")
     x.current = current
+    db.flush()
+    sync_transport_admin_for_person(db, x.person_id)
     db.commit()
     return {"ok": True}
 
@@ -1512,7 +1598,10 @@ def edit_post(xid: int, current: bool, db: Session = Depends(get_db)):
 def delete_post(xid: int, db: Session = Depends(get_db)):
     x = db.get(Post, xid)
     if x:
+        pid = x.person_id
         db.delete(x)
+        db.flush()
+        sync_transport_admin_for_person(db, pid)
         db.commit()
     return {"ok": True}
 
@@ -2113,4 +2202,238 @@ def delete_org_chart(db: Session = Depends(get_db)):
             pass
         db.delete(old)
         db.commit()
+    return {"ok": True}
+
+
+
+# ---------------------------------------------------------------- financial status (yuran persatuan)
+
+class FeeIn(BaseModel):
+    title: str = Field(min_length=1, max_length=140)
+    session: str = ""
+    amount: float = 0.0
+    description: str = ""
+    due_date: date | None = None
+    active: bool = True
+
+
+@router.get("/fees", dependencies=[Depends(need("can_finance"))])
+def list_fees(db: Session = Depends(get_db)):
+    return [{"id": f.id, "title": f.title, "session": f.session, "amount": f.amount,
+             "description": f.description, "due_date": f.due_date.isoformat() if f.due_date else None,
+             "active": f.active} for f in db.query(AssocFee).order_by(AssocFee.id.desc())]
+
+
+@router.post("/fees", dependencies=[Depends(need("can_finance"))])
+def add_fee(data: FeeIn, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    f = AssocFee(title=data.title.strip(), session=data.session.strip(), amount=data.amount,
+                 description=data.description.strip(), due_date=data.due_date, active=data.active,
+                 created_by=user.id)
+    db.add(f)
+    db.commit()
+    return {"id": f.id}
+
+
+@router.put("/fees/{fid}", dependencies=[Depends(need("can_finance"))])
+def edit_fee(fid: int, data: FeeIn, db: Session = Depends(get_db)):
+    f = db.get(AssocFee, fid)
+    if not f:
+        raise HTTPException(404, "Tak jumpa")
+    f.title, f.session, f.amount = data.title.strip(), data.session.strip(), data.amount
+    f.description, f.due_date, f.active = data.description.strip(), data.due_date, data.active
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/fees/{fid}", dependencies=[Depends(need("can_finance"))])
+def delete_fee(fid: int, db: Session = Depends(get_db)):
+    if db.query(AssocCharge).filter_by(fee_id=fid).count():
+        raise HTTPException(400, "Masih ada caj ahli di bawah yuran ini. Padam semua caj terlebih dahulu.")
+    f = db.get(AssocFee, fid)
+    if f:
+        db.delete(f)
+        db.commit()
+    return {"ok": True}
+
+
+class AssignFeeIn(BaseModel):
+    person_ids: list[int] = []
+    all_active: bool = False
+
+
+@router.post("/fees/{fid}/assign", dependencies=[Depends(need("can_finance"))])
+def assign_fee(fid: int, data: AssignFeeIn, db: Session = Depends(get_db)):
+    """Kenakan yuran kepada senarai ahli (atau semua ahli aktif)."""
+    f = db.get(AssocFee, fid)
+    if not f:
+        raise HTTPException(404, "Yuran tak jumpa")
+    if data.all_active:
+        ids = [p.id for p in db.query(Person).filter_by(kind="SG", active=True)]
+    elif data.person_ids:
+        ids = data.person_ids
+    else:
+        raise HTTPException(400, "Sila pilih ahli atau tandakan semua ahli aktif")
+    existing = {c.person_id for c in db.query(AssocCharge).filter_by(fee_id=fid)}
+    added = 0
+    for pid in ids:
+        if pid in existing:
+            continue
+        db.add(AssocCharge(fee_id=fid, person_id=pid, title=f.title, session=f.session, amount=f.amount))
+        added += 1
+    db.commit()
+    return {"added": added}
+
+
+class ChargeActionIn(BaseModel):
+    status: str = "paid"     # paid | waived | unpaid | rejected
+    note: str = ""
+
+
+@router.put("/charges/{cid}/status", dependencies=[Depends(need("can_finance"))])
+def charge_status(cid: int, data: ChargeActionIn, user: models.User = Depends(get_current_user),
+                  db: Session = Depends(get_db)):
+    c = db.get(AssocCharge, cid)
+    if not c:
+        raise HTTPException(404, "Tak jumpa")
+    c.status = data.status
+    if data.status == "paid":
+        c.verified_by = user.id
+        c.verified_at = datetime.utcnow()
+    elif data.status == "rejected":
+        c.reject_reason = data.note
+        c.verified_by = user.id
+        c.verified_at = datetime.utcnow()
+    elif data.status == "waived":
+        c.payment_note = data.note or "Dikecualikan"
+        c.verified_by = user.id
+        c.verified_at = datetime.utcnow()
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/charges/{cid}", dependencies=[Depends(need("can_finance"))])
+def delete_charge(cid: int, db: Session = Depends(get_db)):
+    c = db.get(AssocCharge, cid)
+    if c:
+        db.delete(c)
+        db.commit()
+    return {"ok": True}
+
+
+@router.get("/charges/{cid}/receipt")
+def charge_receipt(cid: int, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    c = db.get(AssocCharge, cid)
+    if not c or not c.receipt_file:
+        raise HTTPException(404, "Resit tiada")
+    p = person_of(db, user)
+    if not (can(db, user, "can_finance") or (p and c.person_id == p.id)):
+        raise HTTPException(403, "Tiada kebenaran")
+    return storage.serve(c.receipt_file, "Resit tiada")
+
+
+@router.get("/charges", dependencies=[Depends(need("can_finance"))])
+def list_charges(fee_id: int | None = None, person_id: int | None = None,
+                 status: str = "", session: str = "",
+                 db: Session = Depends(get_db)):
+    q = db.query(AssocCharge).order_by(AssocCharge.id.desc())
+    if fee_id:
+        q = q.filter_by(fee_id=fee_id)
+    if person_id:
+        q = q.filter_by(person_id=person_id)
+    if status:
+        q = q.filter_by(status=status)
+    if session:
+        q = q.filter_by(session=session)
+    people = {p.id: p for p in db.query(Person).all()}
+    out = []
+    for c in q.limit(500):
+        p = people.get(c.person_id)
+        out.append({"id": c.id, "fee_id": c.fee_id, "person_id": c.person_id,
+                     "person_name": p.name if p else "-", "member_no": p.member_no if p else "-",
+                     "title": c.title, "session": c.session, "amount": c.amount,
+                     "status": c.status, "receipt_file": bool(c.receipt_file),
+                     "payment_method": c.payment_method, "payment_note": c.payment_note,
+                     "reject_reason": c.reject_reason, "paid_at": c.paid_at.isoformat() if c.paid_at else None,
+                     "created_at": c.created_at.isoformat() if c.created_at else None})
+    return out
+
+
+@router.get("/charges/summary", dependencies=[Depends(need("can_finance"))])
+def charges_summary(session: str = "", db: Session = Depends(get_db)):
+    """Ringkasan kewangan: jumlah tertunggak dan dikutip ikut yuran."""
+    q = db.query(AssocFee)
+    if session:
+        q = q.filter_by(session=session)
+    fees = q.order_by(AssocFee.id.desc()).all()
+    out = []
+    grand_owed, grand_paid, grand_waived = 0.0, 0.0, 0.0
+    for f in fees:
+        charges = db.query(AssocCharge).filter_by(fee_id=f.id).all()
+        total = sum(c.amount for c in charges)
+        paid = sum(c.amount for c in charges if c.status == "paid")
+        waived = sum(c.amount for c in charges if c.status == "waived")
+        unpaid = sum(c.amount for c in charges if c.status in ("unpaid", "pending"))
+        out.append({"fee_id": f.id, "title": f.title, "session": f.session, "amount": f.amount,
+                     "members": len(charges), "total": round(total, 2),
+                     "paid": round(paid, 2), "waived": round(waived, 2), "unpaid": round(unpaid, 2)})
+        grand_owed += total
+        grand_paid += paid
+        grand_waived += waived
+    sessions = sorted({f.session for f in fees if f.session}, reverse=True)
+    return {"fees": out, "sessions": sessions,
+            "total_owed": round(grand_owed, 2), "total_paid": round(grand_paid, 2),
+            "total_waived": round(grand_waived, 2),
+            "total_outstanding": round(grand_owed - grand_paid - grand_waived, 2)}
+
+
+# --- member-facing financial status ---
+
+@router.get("/my-charges")
+def my_charges(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Status kewangan ahli sendiri."""
+    p = person_of(db, user)
+    if not p:
+        return {"charges": [], "total_outstanding": 0, "sessions": []}
+    charges = db.query(AssocCharge).filter_by(person_id=p.id).order_by(AssocCharge.id.desc()).all()
+    sessions_map: dict[str, dict] = {}
+    for c in charges:
+        sess = c.session or "Lain-lain"
+        g = sessions_map.setdefault(sess, {"session": sess, "items": [], "total": 0.0, "paid": 0.0,
+                                            "outstanding": 0.0})
+        g["items"].append({"id": c.id, "title": c.title, "amount": c.amount, "status": c.status,
+                           "receipt_file": bool(c.receipt_file), "payment_method": c.payment_method,
+                           "payment_note": c.payment_note,
+                           "paid_at": c.paid_at.isoformat() if c.paid_at else None,
+                           "reject_reason": c.reject_reason})
+        g["total"] = round(g["total"] + c.amount, 2)
+        if c.status == "paid":
+            g["paid"] = round(g["paid"] + c.amount, 2)
+        elif c.status in ("unpaid", "pending"):
+            g["outstanding"] = round(g["outstanding"] + c.amount, 2)
+    total_outstanding = round(sum(g["outstanding"] for g in sessions_map.values()), 2)
+    return {"sessions": sorted(sessions_map.values(), key=lambda g: g["session"], reverse=True),
+            "total_outstanding": total_outstanding}
+
+
+@router.post("/my-charges/{cid}/pay")
+async def my_charge_pay(cid: int, method: str = Form(""), note: str = Form(""),
+                        file: UploadFile | None = File(None),
+                        user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Ahli muat naik bukti bayaran."""
+    p = person_of(db, user)
+    if not p:
+        raise HTTPException(404, "Profil tak jumpa")
+    c = db.get(AssocCharge, cid)
+    if not c or c.person_id != p.id:
+        raise HTTPException(404, "Caj tak jumpa")
+    if c.status == "paid":
+        raise HTTPException(400, "Sudah dibayar")
+    if file:
+        name = await save_upload(file, prefix="assoc_receipt_")
+        c.receipt_file = name
+    c.status = "pending"
+    c.payment_method = method
+    c.payment_note = note
+    c.paid_at = datetime.utcnow()
+    db.commit()
     return {"ok": True}

@@ -31,7 +31,11 @@ class ProfileUpdate(BaseModel):
 
 
 @router.get("/profile", response_model=UserOut)
-def get_profile(user: models.User = Depends(get_current_user)):
+def get_profile(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from .persatuan import sync_transport_admin
+    if sync_transport_admin(db, user):
+        db.commit()
+        db.refresh(user)
     return user
 
 

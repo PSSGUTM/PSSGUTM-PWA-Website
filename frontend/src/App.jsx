@@ -22,6 +22,7 @@ import { Direktori, MTBiro } from "./pages/Direktori.jsx";
 import { ProfilSaya, KehadiranSaya } from "./pages/ProfilSaya.jsx";
 import KodQR from "./pages/KodQR.jsx";
 import Pengangkutan from "./pages/Pengangkutan.jsx";
+import StatusKewangan from "./pages/StatusKewangan.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import { BrandCtx } from "./components/BrandContext.jsx";
 import { syncTheme } from "./components/Theme.jsx";
@@ -159,6 +160,7 @@ export default function App() {
         <Route path="/kod-qr" element={F("Kod QR", <KodQR />)} />
         <Route path="/hadir/:token" element={F("Kehadiran", <Hadir />)} />
         <Route path="/simpanan" element={F("Simpanan Barang", <Simpanan />)} />
+        <Route path="/kewangan" element={F("Status Kewangan", <StatusKewangan />)} />
         <Route path="/merchandise" element={F("Merchandise BKU", <MerchandiseBKU />)} />
         <Route path="/bku" element={F("Merchandise BKU", <MerchandiseBKU />)} />
         <Route path="/direktori" element={F("Direktori Ahli", <Direktori kind="SG" />)} />

@@ -1,0 +1,258 @@
+import { useEffect, useState } from "react";
+import { api, fmtDate } from "../api.js";
+import { useToast } from "../components/Toast.jsx";
+
+const BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
+
+const STATUS_META = {
+  paid: { label: "Selesai", cls: "ok", icon: "✓" },
+  pending: { label: "Menunggu Semakan", cls: "warn", icon: "⏳" },
+  unpaid: { label: "Belum Bayar", cls: "bad", icon: "!" },
+  rejected: { label: "Ditolak", cls: "bad", icon: "✕" },
+  waived: { label: "Dikecualikan", cls: "muted", icon: "—" },
+};
+
+export default function StatusKewangan() {
+  const toast = useToast();
+  const [data, setData] = useState(null);
+  const [openSess, setOpenSess] = useState({});
+  const [paying, setPaying] = useState(null); // { id, title, amount }
+  const [method, setMethod] = useState("QR DuitNow");
+  const [note, setNote] = useState("");
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    api.get("/persatuan/my-charges").then((d) => {
+      setData(d);
+      if (d.sessions?.length) {
+        setOpenSess((prev) => {
+          if (Object.keys(prev).length > 0) return prev;
+          const firstOutstanding = d.sessions.find((s) => s.outstanding > 0) || d.sessions[0];
+          return firstOutstanding ? { [firstOutstanding.session]: true } : {};
+        });
+      }
+    }).catch((e) => toast(e.message));
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const viewReceipt = async (cid) => {
+    try {
+      const u = await api.blobUrl(`/persatuan/charges/${cid}/receipt`);
+      window.open(u, "_blank");
+    } catch (e) {
+      toast(e.message || "Gagal buka resit");
+    }
+  };
+
+  const submitPay = async (e) => {
+    e.preventDefault();
+    if (!paying) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append("method", method);
+      form.append("note", note);
+      if (file) form.append("file", file);
+      const authData = JSON.parse(localStorage.getItem("pssgutm_auth") || "{}");
+      const r = await fetch(`${BASE}/persatuan/my-charges/${paying.id}/pay`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authData.token}` },
+        body: form,
+      });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        throw new Error(j.detail || "Gagal menghantar bukti bayaran");
+      }
+      toast("Bukti bayaran dihantar untuk semakan ✅");
+      setPaying(null);
+      setNote("");
+      setFile(null);
+      load();
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!data) return <p className="muted">Memuatkan status kewangan…</p>;
+
+  const sessions = data.sessions || [];
+  const totalOut = Number(data.total_outstanding || 0);
+  const grandTotal = sessions.reduce((acc, s) => acc + Number(s.total || 0), 0);
+  const grandPaid = sessions.reduce((acc, s) => acc + Number(s.paid || 0), 0);
+  const pct = grandTotal > 0 ? Math.min(100, Math.round((grandPaid / grandTotal) * 100)) : 100;
+
+  let cntPaid = 0, cntPending = 0, cntUnpaid = 0;
+  sessions.forEach((s) => (s.items || []).forEach((it) => {
+    if (it.status === "paid" || it.status === "waived") cntPaid++;
+    else if (it.status === "pending") cntPending++;
+    else cntUnpaid++;
+  }));
+
+  return (
+    <div className="fin-wrap">
+      {/* Hero Summary Card */}
+      <div className="fin-hero">
+        <div className="fin-hero-top">
+          <span className="fin-hero-tag">STATUS KEWANGAN AHLI</span>
+          <span className={`fin-hero-pill ${totalOut <= 0 ? "clear" : "due"}`}>
+            {totalOut <= 0 ? "✓ Tiada Tunggakan" : `${cntUnpaid + cntPending} Bil Aktif`}
+          </span>
+        </div>
+        <div className="fin-hero-amt">
+          <small>RM</small> {totalOut.toFixed(2)}
+        </div>
+        <div className="fin-hero-sub">Jumlah Tunggakan Semasa</div>
+
+        <div className="fin-progress-wrap">
+          <div className="fin-progress-bar">
+            <div className="fin-progress-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <div className="fin-progress-meta">
+            <span>Dibayar: <b>RM {grandPaid.toFixed(2)}</b></span>
+            <span>{pct}% selesai</span>
+          </div>
+        </div>
+
+        <div className="fin-stats-row">
+          <div className="fin-stat">
+            <b>{cntUnpaid}</b>
+            <small>Belum Bayar</small>
+          </div>
+          <div className="fin-stat">
+            <b>{cntPending}</b>
+            <small>Disemak</small>
+          </div>
+          <div className="fin-stat">
+            <b>{cntPaid}</b>
+            <small>Selesai</small>
+          </div>
+        </div>
+      </div>
+
+      {/* Modal / Form Muat Naik Bukti Bayaran */}
+      {paying && (
+        <form className="card fin-pay-box" onSubmit={submitPay}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ".6rem" }}>
+            <h3 style={{ margin: 0 }}>💳 Bayar: {paying.title}</h3>
+            <b style={{ color: "var(--primary)", fontSize: "1.1rem" }}>RM {Number(paying.amount).toFixed(2)}</b>
+          </div>
+          <label className="small">
+            Kaedah Bayaran
+            <select value={method} onChange={(e) => setMethod(e.target.value)}>
+              <option value="QR DuitNow">QR DuitNow</option>
+              <option value="Online Transfer">Online Transfer / Bank</option>
+              <option value="Tunai">Tunai (kepada Bendahari)</option>
+            </select>
+          </label>
+          <label className="small">
+            Catatan / Rujukan Transaksi (pilihan)
+            <input placeholder="cth: Transfer Maybank 30/11" value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+          <label className="small">
+            Muat Naik Resit / Bukti Bayaran (JPG/PNG/PDF)
+            <input type="file" accept="image/*,.pdf" required={method !== "Tunai"} onChange={(e) => setFile(e.target.files?.[0] || null)} />
+          </label>
+          <div className="actions" style={{ marginTop: ".8rem" }}>
+            <button className="btn" disabled={busy}>{busy ? "Menghantar…" : "Hantar Bukti Bayaran"}</button>
+            <button type="button" className="btn ghost" onClick={() => setPaying(null)}>Batal</button>
+          </div>
+        </form>
+      )}
+
+      {/* Senarai Sesi (Accordion) */}
+      <div className="fin-sec-head">
+        <span>Sejarah &amp; Pecahan Sesi</span>
+        <span className="small muted">{sessions.length} sesi</span>
+      </div>
+
+      {sessions.length === 0 ? (
+        <div className="card" style={{ textAlign: "center", padding: "2rem 1rem" }}>
+          <div style={{ fontSize: "2rem", marginBottom: ".4rem" }}>✨</div>
+          <b>Tiada rekod yuran atau caj buat masa ini.</b>
+          <p className="small muted" style={{ margin: ".3rem 0 0" }}>Segala yuran keahlian atau caj persatuan yang dikenakan akan dipaparkan di sini.</p>
+        </div>
+      ) : (
+        sessions.map((s) => {
+          const isOpen = !!openSess[s.session];
+          return (
+            <div key={s.session} className={`fin-acc ${isOpen ? "open" : ""}`}>
+              <button
+                type="button"
+                className="fin-acc-head"
+                onClick={() => setOpenSess((prev) => ({ ...prev, [s.session]: !prev[s.session] }))}
+              >
+                <div className="fin-acc-left">
+                  <b>Sesi {s.session}</b>
+                  <span className="small muted">{s.items.length} item · Dibayar RM {Number(s.paid).toFixed(2)}</span>
+                </div>
+                <div className="fin-acc-right">
+                  {s.outstanding > 0 ? (
+                    <span className="fin-due-amt">RM {Number(s.outstanding).toFixed(2)}</span>
+                  ) : (
+                    <span className="badge ok">Selesai</span>
+                  )}
+                  <span className="fin-chev">{isOpen ? "▲" : "▼"}</span>
+                </div>
+              </button>
+
+              {isOpen && (
+                <div className="fin-acc-body">
+                  {s.items.map((it) => {
+                    const meta = STATUS_META[it.status] || STATUS_META.unpaid;
+                    const canPay = it.status === "unpaid" || it.status === "rejected";
+                    return (
+                      <div key={it.id} className="fin-item">
+                        <div className="fin-item-main">
+                          <div className="fin-item-title">
+                            <b>{it.title}</b>
+                            <span className={`badge ${meta.cls}`}>{meta.icon} {meta.label}</span>
+                          </div>
+                          <div className="fin-item-sub small muted">
+                            {it.payment_method && <span>{it.payment_method}</span>}
+                            {it.paid_at && <span> · {fmtDate(it.paid_at.slice(0, 10))}</span>}
+                            {it.payment_note && <span> · {it.payment_note}</span>}
+                          </div>
+                          {it.status === "rejected" && it.reject_reason && (
+                            <div className="fin-reject-msg">
+                              Sebab ditolak: {it.reject_reason}
+                            </div>
+                          )}
+                        </div>
+                        <div className="fin-item-right">
+                          <b className="fin-item-amt">RM {Number(it.amount).toFixed(2)}</b>
+                          <div className="fin-item-btns">
+                            {it.receipt_file && (
+                              <button type="button" className="btn ghost small" onClick={() => viewReceipt(it.id)}>
+                                📄 Resit
+                              </button>
+                            )}
+                            {canPay && (
+                              <button
+                                type="button"
+                                className="btn small"
+                                onClick={() => {
+                                  setPaying(it);
+                                  window.scrollTo({ top: 0, behavior: "smooth" });
+                                }}
+                              >
+                                {it.status === "rejected" ? "Muat Naik Semula" : "Bayar"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+}

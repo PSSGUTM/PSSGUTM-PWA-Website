@@ -59,6 +59,10 @@ class Biro(Base):
     parent_id: Mapped[int | None] = mapped_column(ForeignKey("biros.id"))   # ada nilai = seki
     can_attendance: Mapped[bool] = mapped_column(Boolean, default=False)
     can_inventory: Mapped[bool] = mapped_column(Boolean, default=False)
+    can_merchandise: Mapped[bool] = mapped_column(Boolean, default=False)
+    can_members: Mapped[bool] = mapped_column(Boolean, default=False)
+    can_laman: Mapped[bool] = mapped_column(Boolean, default=False)
+    can_finance: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Post(Base):
@@ -173,5 +177,42 @@ class MerchandiseItem(Base):
     image: Mapped[str | None] = mapped_column(String(255))
     contact_phone: Mapped[str] = mapped_column(String(30), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AssocFee(Base):
+    """Jenis yuran / bayaran persatuan yang ditetapkan admin/bendahari (cth: Yuran Ahli, Kad Keahlian)."""
+    __tablename__ = "assoc_fees"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(140))
+    session: Mapped[str] = mapped_column(String(40), default="")     # cth: 2026/2027 (Sem 1) atau 2627
+    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    description: Mapped[str] = mapped_column(Text, default="")
+    due_date: Mapped[date | None] = mapped_column(Date)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_by: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class AssocCharge(Base):
+    """Caj / bil individu kepada ahli (berdasarkan AssocFee atau caj khas)."""
+    __tablename__ = "assoc_charges"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fee_id: Mapped[int | None] = mapped_column(ForeignKey("assoc_fees.id"), index=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), index=True)
+    title: Mapped[str] = mapped_column(String(140))
+    session: Mapped[str] = mapped_column(String(40), default="")
+    amount: Mapped[float] = mapped_column(Float, default=0.0)
+    status: Mapped[str] = mapped_column(String(20), default="unpaid")  # unpaid | pending | paid | waived
+    receipt_file: Mapped[str | None] = mapped_column(String(255))
+    batch_id: Mapped[str | None] = mapped_column(String(40), index=True)
+    payment_method: Mapped[str] = mapped_column(String(40), default="")
+    payment_note: Mapped[str] = mapped_column(String(255), default="")
+    reject_reason: Mapped[str] = mapped_column(String(255), default="")
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime)
+    verified_by: Mapped[int | None] = mapped_column(Integer)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

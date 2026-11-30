@@ -368,15 +368,35 @@ export function Profit() {
       <h3>📊 Untung / rugi (admin sahaja)</h3>
       <p className="small muted">Kutipan ahli tolak bayaran prebet. Boleh negatif (persatuan tanggung demi kebajikan ahli). <b>Bersih</b> = kutipan − patut dibayar prebet; <b>Tunai sebenar</b> = kutipan − yang sudah dibayar.</p>
       <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-      <div className="row small"><b>Jumlah</b><span>Kutip {money(d.total.collected)} · Prebet {money(d.total.owed)} · <b className={cls(d.total.net)}>Bersih {money(d.total.net)}</b> · tunai {money(d.total.realised)}</span></div>
+      <div className="profit-row small">
+        <b>Jumlah</b>
+        <div className="profit-figs">
+          <span>Kutip {money(d.total.collected)}</span>
+          <span>Prebet {money(d.total.owed)}</span>
+          <b className={cls(d.total.net)}>Bersih {money(d.total.net)}</b>
+          <span>Tunai {money(d.total.realised)}</span>
+        </div>
+      </div>
       {d.months.map((m) => (
-        <div className="row small" key={m.month}><span><b>{m.month}</b> ({m.trainings} latihan)</span>
-          <span>Kutip {money(m.collected)} · Prebet {money(m.owed)} · <b className={cls(m.net)}>{money(m.net)}</b></span></div>
+        <div className="profit-row small" key={m.month}>
+          <span><b>{m.month}</b> ({m.trainings} latihan)</span>
+          <div className="profit-figs">
+            <span>Kutip {money(m.collected)}</span>
+            <span>Prebet {money(m.owed)}</span>
+            <b className={cls(m.net)}>{money(m.net)}</b>
+          </div>
+        </div>
       ))}
       {d.days.length === 0 && <p className="small muted">Belum ada latihan disahkan.</p>}
       {d.days.map((r) => (
-        <div className="row small muted" key={r.training_date}><span>{r.label}</span>
-          <span>kutip {money(r.collected)}/{money(r.expected)} · prebet {money(r.owed)} (dibayar {money(r.paid_out)}) · <b className={cls(r.net)}>{money(r.net)}</b></span></div>
+        <div className="profit-row small muted" key={r.training_date}>
+          <span>{r.label}</span>
+          <div className="profit-figs">
+            <span>kutip {money(r.collected)}/{money(r.expected)}</span>
+            <span>prebet {money(r.owed)} (dibayar {money(r.paid_out)})</span>
+            <b className={cls(r.net)}>{money(r.net)}</b>
+          </div>
+        </div>
       ))}
     </section>
   );
