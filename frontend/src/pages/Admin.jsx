@@ -498,7 +498,9 @@ function Payouts() {
       {(rows || []).map((r) => (
         <div className="note" key={r.vehicle_id} style={{ cursor: "default" }}>
           <div className="row"><b>{TYPE[r.vehicle_type]} {r.vehicle}</b><span>{r.passengers} penumpang</span></div>
-          <div className="small">{r.driver ? `${r.driver.name} · ${r.driver.phone}` : "Tiada driver"}</div>
+          <div className="small">{r.driver ? `${r.driver.name} · ${r.driver.phone}` : "Tiada driver"}
+            {r.borrowed && r.actual_driver && <span style={{ color: "var(--accent, #D4A94E)" }}> (dipandu oleh {r.actual_driver.name})</span>}
+          </div>
           {r.driver && (r.driver.account_no || r.driver.has_qr || r.driver.has_qr2)
             ? <div className="small">🏦 {r.driver.bank} · <b>{r.driver.account_no}</b> {r.driver.account_name}
                 {r.driver.has_qr && <button className="link" onClick={() => showQr(r.driver.id, 1)}>QR bank</button>}{r.driver.has_qr2 && <button className="link" onClick={() => showQr(r.driver.id, 2)}>QR e-wallet</button>}</div>

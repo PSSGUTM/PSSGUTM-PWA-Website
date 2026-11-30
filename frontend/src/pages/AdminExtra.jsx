@@ -295,6 +295,7 @@ export function PayDrivers() {
             <div className="small muted" key={i.training_date + i.vehicle_id}>
               {fmtDate(i.training_date)} · {i.vehicle} · {money(i.amount)}{i.complete ? "" : " · tempoh belum tamat"}
               {i.overdue ? " · lewat" : ""} · {i.arrived ? "✅" : "⚠️"} sampai · {i.delivered ? "✅" : "⚠️"} hantar
+              {i.borrowed && i.actual_driver_name && <span style={{ color: "var(--accent, #D4A94E)" }}> · dipandu oleh {i.actual_driver_name}</span>}
             </div>
           ))}
           {g.missing_ticks > 0 && <div className="small muted">⚠️ Ada tanda 'sampai/hantar' yang belum diisi prebet (amaran sahaja; prebet tetap dibayar).</div>}

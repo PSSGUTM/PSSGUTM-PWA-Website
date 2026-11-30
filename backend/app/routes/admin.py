@@ -866,11 +866,12 @@ def mark_paid_out(data: PayoutMark, db: Session = Depends(get_db)):
         raise HTTPException(404, "Tiada rekod untuk kenderaan ini")
     if row["outstanding"] <= 0:
         raise HTTPException(400, "Tiada baki tertunggak untuk dibayar")
-    db.add(models.DriverPayout(vehicle_id=data.vehicle_id, training_date=data.training_date,
-                               amount=row["outstanding"]))
     v = db.get(models.Vehicle, data.vehicle_id)
-    if v and v.driver_id:
-        svc._notify(db, v.driver_id, "payout", f"Bayaran {svc.fmt_date(data.training_date)} telah dibuat",
+    owner_id = v.driver_id if v else None  # pemilik kereta = penerima bayaran
+    db.add(models.DriverPayout(vehicle_id=data.vehicle_id, training_date=data.training_date,
+                               amount=row["outstanding"], driver_id=owner_id))
+    if owner_id:
+        svc._notify(db, owner_id, "payout", f"Bayaran {svc.fmt_date(data.training_date)} telah dibuat",
                     f"Persatuan telah membayar RM{row['outstanding']:.2f} kepada anda.", data.training_date)
     db.commit()
     return {"ok": True, "amount": row["outstanding"]}
@@ -1794,12 +1795,14 @@ async def payout_with_receipt(vehicle_id: int = Form(...), training_date: date =
     if row["outstanding"] <= 0:
         raise HTTPException(400, "Tiada baki tertunggak untuk dibayar")
     name = await save_upload(file, prefix="payout_receipt_")
-    p = models.DriverPayout(vehicle_id=vehicle_id, training_date=training_date, amount=row["outstanding"], receipt_file=name)
+    v = db.get(models.Vehicle, vehicle_id)
+    owner_id = v.driver_id if v else None  # pemilik kereta = penerima bayaran
+    p = models.DriverPayout(vehicle_id=vehicle_id, training_date=training_date, amount=row["outstanding"],
+                            receipt_file=name, driver_id=owner_id)
     db.add(p)
     db.flush()
-    v = db.get(models.Vehicle, vehicle_id)
-    if v and v.driver_id:
-        svc._notify(db, v.driver_id, "payout", f"Bayaran {svc.fmt_date(training_date)}: RM{row['outstanding']:.2f}",
+    if owner_id:
+        svc._notify(db, owner_id, "payout", f"Bayaran {svc.fmt_date(training_date)}: RM{row['outstanding']:.2f}",
                     "Persatuan telah membayar anda. Lihat resit dan tekan 'Diterima'.", training_date,
                     severity="warning", link="/pendapatan", ref=f"payout:{p.id}")
     db.commit()

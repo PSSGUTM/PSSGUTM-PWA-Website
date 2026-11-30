@@ -2131,7 +2131,8 @@ def payout_rows(db: Session, d: date) -> list[dict]:
     out = []
     for vid, uids in per_vehicle.items():
         v = vehicles[vid]
-        drv = effective_driver(db, v, d)
+        actual_drv = effective_driver(db, v, d)  # pemandu sebenar (peminjam jika dipinjam)
+        owner = db.get(models.User, v.driver_id) if v.driver_id else None  # pemilik kereta = penerima bayaran
         sess = db.get(models.TrainingSession, sess_of[vid])
         collected = sum(pays[u].amount for u in uids if u in pays and pays[u].status == PaymentStatus.paid)
         expected = sum(pays[u].amount for u in uids if u in pays and pays[u].status != PaymentStatus.void)
@@ -2149,16 +2150,21 @@ def payout_rows(db: Session, d: date) -> list[dict]:
             owed = payout_rate(db, v.vehicle_type.value, cat)
         paid_rows = db.query(models.DriverPayout).filter_by(vehicle_id=vid, training_date=d).all()
         paid_out = sum(x.amount for x in paid_rows)
+        # Bayaran sentiasa ke pemilik kereta (owner); duty tick (sampai/hantar) ikut pemandu sebenar (actual_drv)
+        is_borrowed = bool(actual_drv and owner and actual_drv.id != owner.id)
         out.append({
             "vehicle_id": vid, "vehicle": v.name, "plate_no": v.plate_no,
             "vehicle_type": v.vehicle_type.value, "passengers": len(uids),
             "category": payout_category(uids, users, colleges_all), "training_date": d.isoformat(),
-            "arrived": bool(drv and (drv.id, "arrived") in ticks), "delivered": bool(drv and (drv.id, "delivered") in ticks),
-            "driver": None if drv is None else {
-                "id": drv.id, "name": drv.name, "phone": drv.phone,
-                "bank": drv.payout_bank, "account_no": drv.payout_account_no,
-                "account_name": drv.payout_account_name, "has_qr": bool(drv.payout_qr_file),
-                "has_qr2": bool(drv.payout_qr2_file)},
+            "arrived": bool(actual_drv and (actual_drv.id, "arrived") in ticks),
+            "delivered": bool(actual_drv and (actual_drv.id, "delivered") in ticks),
+            "driver": None if owner is None else {
+                "id": owner.id, "name": owner.name, "phone": owner.phone,
+                "bank": owner.payout_bank, "account_no": owner.payout_account_no,
+                "account_name": owner.payout_account_name, "has_qr": bool(owner.payout_qr_file),
+                "has_qr2": bool(owner.payout_qr2_file)},
+            "borrowed": is_borrowed,
+            "actual_driver": None if not is_borrowed else {"id": actual_drv.id, "name": actual_drv.name},
             "expected": round(expected, 2), "collected": round(collected, 2), "owed": round(owed, 2),
             "paid_out": round(paid_out, 2), "outstanding": round(max(0.0, owed - paid_out), 2),
             "payouts": [{"id": x.id, "amount": x.amount, "has_receipt": bool(x.receipt_file),
@@ -2239,7 +2245,9 @@ def payout_overview(db: Session, today: date | None = None) -> dict:
         g["items"].append({"training_date": it["date"].isoformat(), "vehicle": it["vehicle"], "plate_no": it["plate_no"],
                            "vehicle_id": it["vehicle_id"], "amount": it["outstanding"], "period": it["period"],
                            "overdue": it["overdue"], "complete": it["complete"],
-                           "arrived": it["arrived"], "delivered": it["delivered"]})
+                           "arrived": it["arrived"], "delivered": it["delivered"],
+                           "borrowed": it.get("borrowed", False),
+                           "actual_driver_name": it["actual_driver"]["name"] if it.get("actual_driver") else None})
         g["total"] = round(g["total"] + it["outstanding"], 2)
         if it["complete"]:
             g["due_total"] = round(g["due_total"] + it["outstanding"], 2)
