@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, fmtDate } from "../api.js";
 import { imgUrl } from "../formapi.js";
+import ImageModal from "../components/ImageModal.jsx";
 
 const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
@@ -9,6 +10,7 @@ export function ProfilSaya({ user }) {
   const [me, setMe] = useState(null);
   const [att, setAtt] = useState(null);
   const [avatar, setAvatar] = useState(user.avatar);
+  const [zoomImg, setZoomImg] = useState(false);
   useEffect(() => {
     api.get("/persatuan/me").then(setMe).catch(() => setMe({ person: null, posts: [] }));
     api.get("/persatuan/me/attendance").then(setAtt).catch(() => {});
@@ -21,10 +23,18 @@ export function ProfilSaya({ user }) {
     <div>
       <div className="fr-profile">
         {avatar ? (
-          <img src={imgUrl(avatar)} className="fr-av big" alt={user.name} style={{ objectFit: "cover" }} />
+          <img
+            src={imgUrl(avatar)}
+            className="fr-av big"
+            alt={user.name}
+            onClick={() => setZoomImg(true)}
+            style={{ objectFit: "cover", cursor: "pointer" }}
+            title="Tekan untuk besarkan gambar"
+          />
         ) : (
           <span className="fr-av big">{initials(user.name)}</span>
         )}
+        {zoomImg && avatar && <ImageModal src={imgUrl(avatar)} title={user.name} onClose={() => setZoomImg(false)} />}
         <div>
           <b>{user.name}</b>
           <small>No. ahli {p?.member_no || user.member_no}</small>

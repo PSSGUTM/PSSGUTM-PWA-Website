@@ -3,6 +3,7 @@ import { api, auth } from "../api.js";
 import PasswordInput from "../components/PasswordInput.jsx";
 import { ThemeSwitch } from "../components/Theme.jsx";
 import AvatarCropper from "../components/AvatarCropper.jsx";
+import ImageModal from "../components/ImageModal.jsx";
 import { imgUrl } from "../formapi.js";
 
 function PasswordBox() {
@@ -33,6 +34,7 @@ function AvatarBox({ profile, onChange }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [cropSrc, setCropSrc] = useState("");
+  const [zoomImg, setZoomImg] = useState(false);
 
   const onPick = (e) => {
     const f = e.target.files?.[0];
@@ -94,7 +96,12 @@ function AvatarBox({ profile, onChange }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: "1rem", margin: ".6rem 0 1rem", padding: ".6rem .8rem", background: "rgba(255,255,255,0.04)", borderRadius: 12 }}>
       {profile.avatar ? (
-        <img src={imgUrl(profile.avatar)} alt="Avatar" style={{ width: 72, height: 72, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--accent, #D4A94E)", flexShrink: 0 }} />
+        <img
+          src={imgUrl(profile.avatar)}
+          alt="Avatar"
+          onClick={() => setZoomImg(true)}
+          style={{ width: 72, height: 72, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--accent, #D4A94E)", flexShrink: 0, cursor: "pointer" }}
+        />
       ) : (
         <div style={{ width: 72, height: 72, borderRadius: "50%", background: "var(--primary, #6B1F1F)", color: "var(--accent, #D4A94E)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.4rem", fontWeight: "bold", border: "2px solid var(--line)", flexShrink: 0 }}>
           {initials || "👤"}
@@ -116,6 +123,7 @@ function AvatarBox({ profile, onChange }) {
         {msg && <p className="small muted" style={{ margin: ".3rem 0 0" }}>{msg}</p>}
       </div>
       {cropSrc && <AvatarCropper src={cropSrc} onCancel={closeCrop} onDone={onCropped} />}
+      {zoomImg && profile.avatar && <ImageModal src={imgUrl(profile.avatar)} title={profile.name} onClose={() => setZoomImg(false)} />}
     </div>
   );
 }

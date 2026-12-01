@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { api, auth } from "../api.js";
 import { imgUrl } from "../formapi.js";
+import ImageModal from "../components/ImageModal.jsx";
 
 const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
@@ -9,6 +10,7 @@ export function Direktori({ kind }) {
   const [q, setQ] = useState("");
   const [ses, setSes] = useState("");
   const [res, setRes] = useState(null);
+  const [zoom, setZoom] = useState(null);
   useEffect(() => {
     const t = setTimeout(() => api.get(`/persatuan/directory?kind=${kind}&q=${encodeURIComponent(q)}&session=${ses}`).then(setRes).catch(() => setRes({ items: [], sessions: [], total: 0 })), 250);
     return () => clearTimeout(t);
@@ -27,7 +29,13 @@ export function Direktori({ kind }) {
       {res?.items.map((p) => (
         <div className="fr-person" key={p.id}>
           {p.avatar ? (
-            <img src={imgUrl(p.avatar)} className="fr-av" alt={p.name} style={{ objectFit: "cover" }} />
+            <img
+              src={imgUrl(p.avatar)}
+              className="fr-av"
+              alt={p.name}
+              onClick={() => setZoom({ src: imgUrl(p.avatar), name: p.name })}
+              style={{ objectFit: "cover", cursor: "pointer" }}
+            />
           ) : (
             <span className="fr-av">{initials(p.name)}</span>
           )}
@@ -39,6 +47,7 @@ export function Direktori({ kind }) {
           {p.is_coach && <em className="fr-tag">Jurulatih</em>}
         </div>
       ))}
+      {zoom && <ImageModal src={zoom.src} title={zoom.name} onClose={() => setZoom(null)} />}
     </div>
   );
 }
