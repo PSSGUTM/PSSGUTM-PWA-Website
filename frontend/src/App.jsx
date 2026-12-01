@@ -50,13 +50,14 @@ export function tabsFor(user) {
   const t = [];
   const prebet = user.role === "driver", admin = user.role === "admin";
   const isPrebet = prebet || (admin && user.has_vehicle);
+  const canPax = !isPrebet || user.passenger_ok;
   t.push(["/", "Beranda", IconHome, true]);
   t.push(["/transport", "Transport", admin ? IconAdmin : IconCar, true]);
   if (admin && user.has_vehicle) t.push(["/prebet", "Prebet", IconCar]);
   if (isPrebet) t.push(["/driver", "Driver", IconCar]);
   if (isPrebet) t.push(["/pendapatan", "Pendapatan", IconCoin]);
-  if (admin || (prebet && user.passenger_ok)) t.push(["/penumpang", "Penumpang", IconPeople]);
-  if (!prebet || user.passenger_ok) t.push(["/bayaran", "Bayaran", IconCoin]);
+  if (canPax) t.push(["/penumpang", "Penumpang", IconPeople]);
+  if (canPax) t.push(["/bayaran", "Bayaran", IconCoin]);
   if (user.is_treasurer && !admin) t.push(["/bendahari", "Bendahari", IconCoin]);
   t.push(["/profil", "Profil", IconUser]);
   t.push(["/rules", "Syarat", IconRules]);

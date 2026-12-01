@@ -148,7 +148,8 @@ function DocsBox() {
 
 function PassengerRequest({ profile, onChange }) {
   const [msg, setMsg] = useState("");
-  if (profile.role !== "driver") return null;
+  const isPrebet = profile.role === "driver" || (profile.role === "admin" && profile.has_vehicle);
+  if (!isPrebet) return null;
   if (profile.passenger_ok) return <p className="okmsg small">✅ Anda dibenarkan menempah sebagai penumpang (tab Penumpang).</p>;
   const ask = async () => { try { await api.post("/driver/request-passenger"); setMsg("Permohonan dihantar kepada BKK."); onChange(); } catch (e) { setMsg(e.message); } };
   return (

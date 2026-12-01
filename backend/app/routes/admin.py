@@ -358,7 +358,7 @@ def _apply_vehicle(db, v, data: VehicleIn):
         except ValueError:
             raise HTTPException(400, "Susun atur seat tak sah. Guna format seperti 1,3 atau 1,3,2")
     if drv and drv.role == Role.member:
-        drv.role, drv.passenger_ok = Role.driver, True  # sudah penumpang: kekal boleh menempah
+        drv.role = Role.driver
     v.name, v.plate_no = data.name.strip(), data.plate_no.strip().upper()
     v.brand, v.colour = data.brand.strip(), data.colour.strip()
     v.driver_id, v.vehicle_type, v.driver_gender = data.driver_id, data.vehicle_type, gender
@@ -471,7 +471,7 @@ def approve_vehicle(vid: int, db: Session = Depends(get_db)):
     if v.driver_id:
         drv = db.get(models.User, v.driver_id)
         if drv and drv.role == Role.member:
-            drv.role, drv.passenger_ok = Role.driver, True
+            drv.role = Role.driver
         svc._notify(db, v.driver_id, "driver", "Kenderaan anda diluluskan",
                     f"{v.name} kini aktif. Anda boleh lihat senarai penumpang di tab Driver.")
     db.flush()
@@ -698,11 +698,10 @@ def decide_prebet(uid: int, data: GenderDecision, me: models.User = Depends(requ
     u.prebet_request = False
     if data.approve:
         u.role = Role.driver
-        u.passenger_ok = True
         db.flush()
         svc._notify(db, u.id, "driver", "Anda kini prebet",
                     "BKK meluluskan permohonan anda. Muat naik gambar lesen dan tarikh tamat di Profil, kemudian daftar kenderaan di tab Driver. "
-                    "Anda masih boleh menempah sebagai penumpang.", severity="task", link="/profil")
+                    "Jika ingin menempah sebagai penumpang juga, mohon kebenaran di Profil.", severity="task", link="/profil")
     else:
         svc._notify(db, u.id, "driver", "Permohonan jadi prebet ditolak", "Hubungi BKK jika ada pertanyaan.",
                     severity="info", link="/profil")

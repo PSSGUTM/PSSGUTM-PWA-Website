@@ -348,7 +348,8 @@ def delete_insurance(user: models.User = Depends(get_current_user), db: Session 
 @router.post("/request-passenger")
 def request_passenger(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Prebet mohon turut jadi penumpang. Perlu kelulusan admin."""
-    if user.role != Role.driver:
+    has_own_veh = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
+    if user.role != Role.driver and not (user.role == Role.admin and has_own_veh):
         raise HTTPException(400, "Untuk akaun prebet sahaja")
     if user.passenger_ok:
         raise HTTPException(400, "Anda sudah dibenarkan menjadi penumpang")
