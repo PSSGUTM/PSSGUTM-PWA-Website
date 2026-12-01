@@ -95,18 +95,44 @@ export default function PushToggle({ compact = false }) {
     }
   };
 
+  const testLocal = async () => {
+    try {
+      if (Notification.permission !== "granted") {
+        const perm = await Notification.requestPermission();
+        if (perm !== "granted") return setMsg("Kebenaran notifikasi tidak diberikan.");
+      }
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification("PSSGUTM Notifikasi", {
+        body: "Notifikasi tempatan berjaya dipaparkan ✅",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png",
+        data: { url: "/notis" },
+      });
+      setMsg("Notifikasi tempatan dihantar ✅");
+    } catch (e) {
+      setMsg("Gagal papar notifikasi: " + (e?.message || e));
+    }
+  };
+
   return (
     <div className="card" style={{ padding: ".75rem .9rem", marginBottom: ".75rem" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".6rem", flexWrap: "wrap" }}>
         <div>
           <b>🔔 Notifikasi Telefon</b>
-          <div className="small muted">{sub ? "Aktif pada peranti ini" : "Terima pemberitahuan terus di skrin telefon"}</div>
+          <div className="small muted">{sub ? "Aktif pada peranti ini (Push)" : Notification.permission === "granted" ? "Kebenaran diberi (mod tempatan sedia)" : "Terima pemberitahuan terus di skrin telefon"}</div>
         </div>
         <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
           {!sub ? (
-            <button type="button" className="btn small" disabled={busy} onClick={enable}>
-              {busy ? "Memproses…" : "Benarkan Notifikasi"}
-            </button>
+            <>
+              <button type="button" className="btn small" disabled={busy} onClick={enable}>
+                {busy ? "Memproses…" : "Benarkan Notifikasi"}
+              </button>
+              {Notification.permission === "granted" && (
+                <button type="button" className="btn ghost small" disabled={busy} onClick={testLocal}>
+                  Uji Tempatan
+                </button>
+              )}
+            </>
           ) : (
             <>
               <button type="button" className="btn ghost small" disabled={busy} onClick={test}>Uji</button>
