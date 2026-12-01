@@ -3,8 +3,6 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, fmtDate } from "../api.js";
 import { Arrears, EventMoney, DutyRoster, Flow, Holidays, PaxRequests, PayDrivers, PayoutReceipt, BackupBox, Profit, Rates, ResetBox } from "./AdminExtra.jsx";
-import Prebet, { Pendapatan } from "./Prebet.jsx";
-import Driver from "./Driver.jsx";
 
 const DIR = { going: "Pergi", returning: "Balik" };
 const DAYS = { 0: "Isn", 1: "Sel", 2: "Rab", 3: "Kha", 4: "Jum", 5: "Sab", 6: "Aha" };
@@ -1045,24 +1043,8 @@ function More({ brand, onBrand }) {
   );
 }
 
-function PrebetSaya({ user }) {
-  const [sub, setSub] = useState("jadual");
-  return (
-    <div>
-      <div className="seg" style={{ marginBottom: ".75rem", flexWrap: "wrap" }}>
-        <button className={sub === "jadual" ? "on" : ""} onClick={() => setSub("jadual")}>🚗 Jadual &amp; Penumpang</button>
-        <button className={sub === "kenderaan" ? "on" : ""} onClick={() => setSub("kenderaan")}>🚘 Kenderaan &amp; Dokumen</button>
-        <button className={sub === "pendapatan" ? "on" : ""} onClick={() => setSub("pendapatan")}>💰 Pendapatan</button>
-      </div>
-      {sub === "jadual" && <Prebet user={user || {}} />}
-      {sub === "kenderaan" && <Driver />}
-      {sub === "pendapatan" && <Pendapatan />}
-    </div>
-  );
-}
-
 const TABS = [["summary", "Ringkasan", Summary], ["pax", "Penumpang", Passengers], ["pay", "Bayaran", Payments],
-  ["seat", "Kerusi", SeatMap], ["veh", "Kenderaan", Vehicles], ["prebet", "Prebet Saya", PrebetSaya], ["more", "Lagi", More]];
+  ["seat", "Kerusi", SeatMap], ["veh", "Kenderaan", Vehicles], ["more", "Lagi", More]];
 
 /* Halaman Bendahari: bayaran ahli, bayar driver, bank/QR driver dan maklumat akaun persatuan */
 export function Treasurer() {
@@ -1075,7 +1057,7 @@ export function Treasurer() {
   );
 }
 
-export default function Admin({ user, brand, onBrand }) {
+export default function Admin({ brand, onBrand }) {
   const [params] = useSearchParams();
   const [tab, setTab] = useState(params.get("tab") || "summary");
   useEffect(() => { const t = params.get("tab"); if (t && TABS.some((x) => x[0] === t)) setTab(t); }, [params]);
@@ -1086,7 +1068,7 @@ export default function Admin({ user, brand, onBrand }) {
       <div className="subtabs">
         {TABS.map(([k, label]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>)}
       </div>
-      <Cmp user={user} brand={brand} onBrand={onBrand} />
+      <Cmp brand={brand} onBrand={onBrand} />
     </>
   );
 }

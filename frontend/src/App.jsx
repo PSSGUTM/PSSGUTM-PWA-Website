@@ -49,10 +49,12 @@ export function applyBranding(b) {
 export function tabsFor(user) {
   const t = [];
   const prebet = user.role === "driver", admin = user.role === "admin";
+  const isPrebet = prebet || (admin && user.has_vehicle);
   t.push(["/", "Beranda", IconHome, true]);
   t.push(["/transport", "Transport", admin ? IconAdmin : IconCar, true]);
-  if (prebet) t.push(["/driver", "Driver", IconCar]);
-  if (prebet) t.push(["/pendapatan", "Pendapatan", IconCoin]);
+  if (admin && user.has_vehicle) t.push(["/prebet", "Prebet", IconCar]);
+  if (isPrebet) t.push(["/driver", "Driver", IconCar]);
+  if (isPrebet) t.push(["/pendapatan", "Pendapatan", IconCoin]);
   if (admin || (prebet && user.passenger_ok)) t.push(["/penumpang", "Penumpang", IconPeople]);
   if (!prebet || user.passenger_ok) t.push(["/bayaran", "Bayaran", IconCoin]);
   if (user.is_treasurer && !admin) t.push(["/bendahari", "Bendahari", IconCoin]);
@@ -69,7 +71,7 @@ function Shell({ user, onLogout, onProfile, brand, children }) {
   useEffect(() => {
     api.get("/profile").then((p) => {
       if (p.theme) syncTheme(p.theme);
-      if (p.role !== user.role || p.passenger_ok !== user.passenger_ok || p.is_treasurer !== user.is_treasurer) onProfile(p);
+      if (p.role !== user.role || p.passenger_ok !== user.passenger_ok || p.is_treasurer !== user.is_treasurer || p.has_vehicle !== user.has_vehicle) onProfile(p);
     }).catch(() => {});
   }, [loc.pathname]);
   const navigate = useNavigate();
@@ -147,7 +149,7 @@ export default function App() {
   }
   const user = session.user;
   const onProfile = (u) => { const n = { ...session, user: { ...session.user, ...u } }; auth.set(n); setSession(n); };
-  const adminEl = <Admin user={user} brand={brand} onBrand={(b) => { applyBranding(b); setBrand({ ...brand, ...b, logo_url: `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/branding/logo?v=${Date.now()}` }); }} />;
+  const adminEl = <Admin brand={brand} onBrand={(b) => { applyBranding(b); setBrand({ ...brand, ...b, logo_url: `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/branding/logo?v=${Date.now()}` }); }} />;
   // Halaman muka depan baharu (header + menu sisi, tiada tab bawah)
   const F = (title, el, home = false) => <FrontShell user={user} brand={brand} onLogout={logout} title={title} home={home}>{el}</FrontShell>;
   return (

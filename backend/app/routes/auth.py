@@ -84,6 +84,7 @@ class UserOut(BaseModel):
     theme: str = "auto"
     gender_request: str = ""
     prebet_request: bool = False
+    has_vehicle: bool = False
     avatar: str | None = None
 
     model_config = {"from_attributes": True}
@@ -196,6 +197,7 @@ def login(data: LoginIn, db: Session = Depends(get_db)):
         db.commit()
         db.refresh(user)
 
+    user.has_vehicle = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
     return TokenOut(access_token=create_token(user.id), user=user)
 
 

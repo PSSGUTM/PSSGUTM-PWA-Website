@@ -933,10 +933,13 @@ function MerchandiseBKUAdmin() {
 /* ---------- Kewangan & Yuran Persatuan (Admin / Bendahari) ---------- */
 function Kewangan() {
   const toast = useToast();
-  const [sub, setSub] = useState("ringkasan"); // ringkasan | yuran | caj
+  const [sub, setSub] = useState("ringkasan"); // ringkasan | yuran | caj | akaun
   const [summary, loadSummary] = useLoad("/persatuan/charges/summary");
   const [fees, loadFees] = useLoad("/persatuan/fees");
   const [charges, setCharges] = useState(null);
+  const [payInfo, setPayInfo] = useState(null);
+  const [qrUrl, setQrUrl] = useState("");
+  const qrInputRef = useRef(null);
   const [filterFee, setFilterFee] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [q, setQ] = useState("");
@@ -947,6 +950,17 @@ function Kewangan() {
   const [foundP, setFoundP] = useState([]);
   const [pickedP, setPickedP] = useState([]);
 
+  const loadPayInfo = () => {
+    api.get("/persatuan/finance-payment-info").then((info) => {
+      setPayInfo(info);
+      if (info.has_qr) {
+        api.blobUrl("/persatuan/finance-payment-info/qr").then(setQrUrl).catch(() => setQrUrl(""));
+      } else {
+        setQrUrl("");
+      }
+    }).catch(() => {});
+  };
+
   const loadCharges = () => {
     const params = new URLSearchParams();
     if (filterFee) params.set("fee_id", filterFee);
@@ -955,6 +969,7 @@ function Kewangan() {
   };
 
   useEffect(() => { loadCharges(); }, [filterFee, filterStatus]);
+  useEffect(() => { loadPayInfo(); }, []);
 
   useEffect(() => {
     if (!assignModal || searchP.length < 2) { setFoundP([]); return; }
@@ -1069,6 +1084,7 @@ function Kewangan() {
         </button>
         <button className={sub === "yuran" ? "on" : ""} onClick={() => setSub("yuran")}>Tetapan Yuran</button>
         <button className={sub === "caj" ? "on" : ""} onClick={() => setSub("caj")}>Semua Caj Ahli</button>
+        <button className={sub === "akaun" ? "on" : ""} onClick={() => setSub("akaun")}>Akaun &amp; QR</button>
       </div>
 
       {sub === "ringkasan" && (
@@ -1271,6 +1287,76 @@ function Kewangan() {
               );
             })
           )}
+        </div>
+      )}
+
+      {sub === "akaun" && (
+        <div>
+          <form className="card" onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              const res = await api.put("/persatuan/finance-payment-info", {
+                bank: payInfo?.bank || "",
+                account_no: payInfo?.account_no || "",
+                account_name: payInfo?.account_name || "",
+                note: payInfo?.note || "",
+              });
+              setPayInfo(res);
+              toast("Maklumat akaun persatuan disimpan ✅");
+            } catch (err) { fail(err); }
+          }}>
+            <h3>🏦 Akaun Bank Persatuan (Yuran)</h3>
+            <p className="small muted">Maklumat ini dipaparkan kepada ahli di halaman Status Kewangan semasa hendak membayar yuran.</p>
+            <label className="small">Nama Bank<input placeholder="cth: Bank Islam / Maybank" value={payInfo?.bank || ""} onChange={(e) => setPayInfo({ ...(payInfo || {}), bank: e.target.value })} /></label>
+            <label className="small">No. Akaun<input placeholder="cth: 012345678901" value={payInfo?.account_no || ""} onChange={(e) => setPayInfo({ ...(payInfo || {}), account_no: e.target.value })} /></label>
+            <label className="small">Nama Pemegang Akaun<input placeholder="cth: PSSGUTM" value={payInfo?.account_name || ""} onChange={(e) => setPayInfo({ ...(payInfo || {}), account_name: e.target.value })} /></label>
+            <label className="small">Catatan / Arahan Rujukan (pilihan)<input placeholder="cth: Letak nama & no. ahli di ruangan rujukan" value={payInfo?.note || ""} onChange={(e) => setPayInfo({ ...(payInfo || {}), note: e.target.value })} /></label>
+            <button className="btn" style={{ marginTop: ".6rem" }}>Simpan Maklumat Akaun</button>
+          </form>
+
+          <div className="card">
+            <h3>📱 Kod QR DuitNow / Bank Persatuan</h3>
+            {qrUrl ? (
+              <div style={{ textAlign: "center", margin: ".8rem 0" }}>
+                <img src={qrUrl} alt="QR Persatuan" style={{ maxWidth: 260, width: "100%", borderRadius: 12, background: "#fff", padding: 8, border: "1px solid var(--line)" }} />
+              </div>
+            ) : (
+              <p className="small muted">Belum ada gambar QR dimuat naik.</p>
+            )}
+            <input
+              ref={qrInputRef}
+              type="file"
+              accept="image/*"
+              style={{ display: "none" }}
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                try {
+                  await api.upload("/persatuan/finance-payment-info/qr", f);
+                  toast("Gambar QR persatuan dimuat naik ✅");
+                  loadPayInfo();
+                } catch (err) { fail(err); }
+                e.target.value = "";
+              }}
+            />
+            <div className="actions">
+              <button type="button" className="btn" onClick={() => qrInputRef.current?.click()}>
+                {qrUrl ? "📷 Tukar Gambar QR" : "📷 Muat Naik Gambar QR"}
+              </button>
+              {qrUrl && (
+                <button type="button" className="btn ghost" style={{ color: "#e74c3c" }} onClick={async () => {
+                  if (!confirm("Padam gambar QR persatuan?")) return;
+                  try {
+                    await api.del("/persatuan/finance-payment-info/qr");
+                    toast("Gambar QR dipadam");
+                    loadPayInfo();
+                  } catch (err) { fail(err); }
+                }}>
+                  Padam QR
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

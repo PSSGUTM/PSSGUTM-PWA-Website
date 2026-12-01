@@ -15,6 +15,9 @@ const STATUS_META = {
 export default function StatusKewangan() {
   const toast = useToast();
   const [data, setData] = useState(null);
+  const [payInfo, setPayInfo] = useState(null);
+  const [qrUrl, setQrUrl] = useState("");
+  const [showQr, setShowQr] = useState(false);
   const [openSess, setOpenSess] = useState({});
   const [paying, setPaying] = useState(null); // { id, title, amount }
   const [method, setMethod] = useState("QR DuitNow");
@@ -33,6 +36,12 @@ export default function StatusKewangan() {
         });
       }
     }).catch((e) => toast(e.message));
+    api.get("/persatuan/finance-payment-info").then((info) => {
+      setPayInfo(info);
+      if (info.has_qr) {
+        api.blobUrl("/persatuan/finance-payment-info/qr").then(setQrUrl).catch(() => setQrUrl(""));
+      }
+    }).catch(() => {});
   };
 
   useEffect(() => { load(); }, []);
@@ -140,6 +149,23 @@ export default function StatusKewangan() {
             <h3 style={{ margin: 0 }}>💳 Bayar: {paying.title}</h3>
             <b style={{ color: "var(--primary)", fontSize: "1.1rem" }}>RM {Number(paying.amount).toFixed(2)}</b>
           </div>
+
+          {(qrUrl || payInfo?.account_no) && (
+            <div style={{ background: "rgba(212,169,78,0.08)", border: "1px solid rgba(212,169,78,0.35)", borderRadius: 12, padding: ".75rem", marginBottom: ".75rem", textAlign: "center" }}>
+              {qrUrl && (
+                <img src={qrUrl} alt="QR Persatuan" style={{ maxWidth: 210, width: "100%", borderRadius: 10, background: "#fff", padding: 6, marginBottom: ".45rem" }} />
+              )}
+              {payInfo?.bank && <div className="small"><b>{payInfo.bank}</b> · {payInfo.account_name}</div>}
+              {payInfo?.account_no && (
+                <div className="small" style={{ marginTop: ".15rem" }}>
+                  No. Akaun: <b>{payInfo.account_no}</b>{" "}
+                  <button type="button" className="link" onClick={() => { navigator.clipboard?.writeText(payInfo.account_no); toast("No. akaun disalin"); }}>Salin</button>
+                </div>
+              )}
+              {payInfo?.note && <div className="small muted" style={{ marginTop: ".2rem" }}>{payInfo.note}</div>}
+            </div>
+          )}
+
           <label className="small">
             Kaedah Bayaran
             <select value={method} onChange={(e) => setMethod(e.target.value)}>
@@ -161,6 +187,36 @@ export default function StatusKewangan() {
             <button type="button" className="btn ghost" onClick={() => setPaying(null)}>Batal</button>
           </div>
         </form>
+      )}
+
+      {/* Maklumat Akaun & QR Persatuan */}
+      {(qrUrl || payInfo?.account_no || payInfo?.bank) && (
+        <div className="card" style={{ padding: ".85rem 1rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".5rem" }}>
+            <div>
+              <b>🏦 Akaun &amp; QR Bayaran Persatuan</b>
+              {payInfo?.bank && <div className="small muted">{payInfo.bank}{payInfo.account_no ? ` · ${payInfo.account_no}` : ""}</div>}
+            </div>
+            <button type="button" className="btn ghost small" onClick={() => setShowQr((v) => !v)}>
+              {showQr ? "Tutup QR" : "Lihat QR & Akaun"}
+            </button>
+          </div>
+          {showQr && (
+            <div style={{ marginTop: ".75rem", paddingTop: ".75rem", borderTop: "1px solid var(--line)", textAlign: "center" }}>
+              {qrUrl && (
+                <img src={qrUrl} alt="QR Persatuan" style={{ maxWidth: 230, width: "100%", borderRadius: 12, background: "#fff", padding: 8, border: "1px solid var(--line)", marginBottom: ".5rem" }} />
+              )}
+              {payInfo?.account_name && <div className="small"><b>{payInfo.account_name}</b></div>}
+              {payInfo?.bank && payInfo?.account_no && (
+                <div className="small">
+                  {payInfo.bank} · <b>{payInfo.account_no}</b>{" "}
+                  <button type="button" className="link" onClick={() => { navigator.clipboard?.writeText(payInfo.account_no); toast("No. akaun disalin"); }}>Salin</button>
+                </div>
+              )}
+              {payInfo?.note && <p className="small muted" style={{ margin: ".35rem 0 0" }}>{payInfo.note}</p>}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Senarai Sesi (Accordion) */}

@@ -2443,3 +2443,87 @@ async def my_charge_pay(cid: int, method: str = Form(""), note: str = Form(""),
     c.paid_at = datetime.utcnow()
     db.commit()
     return {"ok": True}
+
+
+# --- maklumat akaun & QR bayaran persatuan (yuran) ---
+
+ASSOC_PAY_KEYS = ("assoc_pay_bank", "assoc_pay_account_no", "assoc_pay_account_name", "assoc_pay_note")
+
+
+def _assoc_pay_out(db: Session) -> dict:
+    out = {}
+    for k in ASSOC_PAY_KEYS:
+        s = db.get(models.Setting, k)
+        out[k.replace("assoc_pay_", "")] = s.value if s else ""
+    qr = db.get(models.Setting, "assoc_pay_qr_file")
+    out["has_qr"] = bool(qr and qr.value)
+    return out
+
+
+@router.get("/finance-payment-info")
+def get_finance_payment_info(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _assoc_pay_out(db)
+
+
+class AssocPayIn(BaseModel):
+    bank: str = ""
+    account_no: str = ""
+    account_name: str = ""
+    note: str = ""
+
+
+@router.put("/finance-payment-info", dependencies=[Depends(need("can_finance"))])
+def put_finance_payment_info(data: AssocPayIn, db: Session = Depends(get_db)):
+    mapping = {
+        "assoc_pay_bank": data.bank.strip(),
+        "assoc_pay_account_no": data.account_no.strip(),
+        "assoc_pay_account_name": data.account_name.strip(),
+        "assoc_pay_note": data.note.strip(),
+    }
+    for k, v in mapping.items():
+        s = db.get(models.Setting, k)
+        if s is None:
+            db.add(models.Setting(key=k, value=v))
+        else:
+            s.value = v
+    db.commit()
+    return _assoc_pay_out(db)
+
+
+@router.get("/finance-payment-info/qr")
+def get_finance_qr(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    s = db.get(models.Setting, "assoc_pay_qr_file")
+    if not s or not s.value:
+        raise HTTPException(404, "Tiada QR")
+    return storage.serve(s.value, "Fail QR hilang")
+
+
+@router.post("/finance-payment-info/qr", dependencies=[Depends(need("can_finance"))])
+async def upload_finance_qr(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    name = await save_upload(file, prefix="assoc_qr_")
+    s = db.get(models.Setting, "assoc_pay_qr_file")
+    if s and s.value:
+        try:
+            storage.delete(s.value)
+        except Exception:
+            pass
+    if s is None:
+        db.add(models.Setting(key="assoc_pay_qr_file", value=name))
+    else:
+        s.value = name
+    db.commit()
+    return _assoc_pay_out(db)
+
+
+@router.delete("/finance-payment-info/qr", dependencies=[Depends(need("can_finance"))])
+def delete_finance_qr(db: Session = Depends(get_db)):
+    s = db.get(models.Setting, "assoc_pay_qr_file")
+    if s and s.value:
+        try:
+            storage.delete(s.value)
+        except Exception:
+            pass
+        s.value = ""
+        db.commit()
+    return _assoc_pay_out(db)
+

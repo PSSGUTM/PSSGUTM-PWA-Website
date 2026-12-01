@@ -36,6 +36,7 @@ def get_profile(user: models.User = Depends(get_current_user), db: Session = Dep
     if sync_transport_admin(db, user):
         db.commit()
         db.refresh(user)
+    user.has_vehicle = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
     return user
 
 
