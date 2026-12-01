@@ -861,6 +861,8 @@ def send_prebet_notices(db: Session, now: datetime | None = None) -> int:
     sent = 0
     prebets = prebet_users(db)
     for d, s, ev in prebet_dates(db):
+        if d > now.date() + timedelta(days=1):
+            continue
         dl = _deadline(d, s)
         answered = {r.user_id for r in db.query(models.PrebetAvailability).filter_by(training_date=d)}
         soon = now >= dl - timedelta(hours=24)
