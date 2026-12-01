@@ -26,6 +26,7 @@ import StatusKewangan from "./pages/StatusKewangan.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import { BrandCtx } from "./components/BrandContext.jsx";
 import { syncTheme } from "./components/Theme.jsx";
+import InstallPrompt from "./components/InstallPrompt.jsx";
 import { IconAdmin, IconBack, IconCar, IconCoin, IconHome, IconPeople, IconRules, IconUser } from "./components/Icons.jsx";
 
 // Warna teks yang sesuai di atas warna latar (supaya boleh baca walau admin pilih warna cerah)
@@ -145,6 +146,7 @@ export default function App() {
         <Route path="/reset-password" element={<Reset brand={brand} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      <InstallPrompt />
       </BrandCtx.Provider>
     );
   }
@@ -204,6 +206,7 @@ export default function App() {
           </Shell>
         } />
       </Routes>
+      <InstallPrompt />
     </ToastProvider>
     </BrandCtx.Provider>
   );
