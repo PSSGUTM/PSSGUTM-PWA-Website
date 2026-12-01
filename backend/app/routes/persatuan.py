@@ -5,15 +5,15 @@ import re
 import secrets
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import models, storage
 from ..database import get_db
-from ..models_main import (AttendRecord, Attendance, BeltHistory, BeltLevel, Biro, Item, Loan, MerchandiseItem, Person, Post)
+from ..models_main import (AssocCharge, AssocFee, AttendRecord, Attendance, BeltHistory, BeltLevel, Biro, Item, Loan, MerchandiseItem, Person, Post)
 from ..security import get_current_user, require_admin
 from ..services import people as pp
 from ..services import booking as svc
