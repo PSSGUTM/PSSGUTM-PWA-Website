@@ -1,10 +1,12 @@
+import { createPortal } from "react-dom";
+
 export default function ImageModal({ src, title = "", onClose }) {
   if (!src) return null;
-  return (
+  return createPortal(
     <div
       role="dialog"
       onClick={onClose}
-      style={{ position: "fixed", inset: 0, zIndex: 1000, background: "rgba(0,0,0,0.84)", padding: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}
+      style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.85)", padding: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}
     >
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420, width: "100%", textAlign: "center" }}>
         <img
@@ -17,6 +19,7 @@ export default function ImageModal({ src, title = "", onClose }) {
           Tutup
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
