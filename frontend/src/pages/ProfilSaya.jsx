@@ -8,9 +8,11 @@ const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[
 export function ProfilSaya({ user }) {
   const [me, setMe] = useState(null);
   const [att, setAtt] = useState(null);
+  const [avatar, setAvatar] = useState(user.avatar);
   useEffect(() => {
     api.get("/persatuan/me").then(setMe).catch(() => setMe({ person: null, posts: [] }));
     api.get("/persatuan/me/attendance").then(setAtt).catch(() => {});
+    api.get("/profile").then((p) => { if (p && "avatar" in p) setAvatar(p.avatar); }).catch(() => {});
   }, []);
   if (!me) return <p className="muted">Memuatkan…</p>;
   const p = me.person;
@@ -18,8 +20,8 @@ export function ProfilSaya({ user }) {
   return (
     <div>
       <div className="fr-profile">
-        {user.avatar ? (
-          <img src={imgUrl(user.avatar)} className="fr-av big" alt={user.name} style={{ objectFit: "cover" }} />
+        {avatar ? (
+          <img src={imgUrl(avatar)} className="fr-av big" alt={user.name} style={{ objectFit: "cover" }} />
         ) : (
           <span className="fr-av big">{initials(user.name)}</span>
         )}

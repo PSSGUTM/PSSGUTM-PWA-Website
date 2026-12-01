@@ -26,7 +26,11 @@ export function Direktori({ kind }) {
       {!res && <p className="muted">Memuatkan…</p>}
       {res?.items.map((p) => (
         <div className="fr-person" key={p.id}>
-          <span className="fr-av">{initials(p.name)}</span>
+          {p.avatar ? (
+            <img src={imgUrl(p.avatar)} className="fr-av" alt={p.name} style={{ objectFit: "cover" }} />
+          ) : (
+            <span className="fr-av">{initials(p.name)}</span>
+          )}
           <div>
             <b>{p.name}</b>
             <small>Sesi {p.intake}{p.college ? ` · ${p.college}` : ""}</small>

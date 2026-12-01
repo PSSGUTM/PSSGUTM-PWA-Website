@@ -1938,10 +1938,10 @@ def my_attendance(user: models.User = Depends(get_current_user), db: Session = D
             "present": sum(1 for i in items if i["present"]), "items": items, "linked": p is not None}
 
 
-def _dir_item(db, p: Person, with_posts: bool = True) -> dict:
+def _dir_item(db, p: Person, with_posts: bool = True, avatar: str = "") -> dict:
     d = {"id": p.id, "name": p.name, "intake": p.intake,
          "intake_label": pp.session_label(p.intake) if pp.valid_session(p.intake) else "", "kind": p.kind,
-         "college": p.college if p.kind == "SG" else "", "is_coach": p.is_coach}
+         "college": p.college if p.kind == "SG" else "", "is_coach": p.is_coach, "avatar": avatar}
     if with_posts:
         d["posts"] = [x["title"] + (f" ({x['seki'] or x['biro']})" if (x["seki"] or x["biro"]) else "")
                       for x in _posts_out(db, p.id) if x["current"]]
@@ -1962,7 +1962,20 @@ def directory(q: str = "", kind: str = "SG", session: str = "", limit: int = 200
     sessions = [s for (s,) in db.query(Person.intake).filter(Person.active.is_(True), Person.kind == ("SSG" if kind == "SSG" else "SG"))
                 .distinct().all() if s and is_valid_sg_intake(s)]
     sessions.sort(key=lambda s: pp.session_year(s) if pp.valid_session(s) else 0, reverse=True)
-    return {"total": total, "sessions": sessions, "items": [_dir_item(db, p, kind != "SSG") for p in rows]}
+    av_by_email, av_by_no = {}, {}
+    for u in db.query(models.User).filter(models.User.avatar.isnot(None)).all():
+        if u.avatar:
+            if u.email:
+                av_by_email[u.email.strip().lower()] = u.avatar
+            if u.member_no:
+                av_by_no[u.member_no.strip().upper()] = u.avatar
+    items = []
+    for p in rows:
+        av = (av_by_email.get((p.email or "").strip().lower())
+              or av_by_no.get((p.member_no or "").strip().upper())
+              or "")
+        items.append(_dir_item(db, p, kind != "SSG", avatar=av))
+    return {"total": total, "sessions": sessions, "items": items}
 
 
 @router.get("/structure")

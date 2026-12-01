@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import { imgUrl } from "../formapi.js";
 import { IconAdmin, IconBack, IconBell, IconBook, IconBox, IconBuilding, IconCar, IconChat, IconClock, IconCoin, IconGrad, IconHeart, IconHelp,
   IconHome, IconLogout, IconMenu, IconPeople, IconPhone, IconQR, IconShop, IconStar, IconUser } from "./Icons.jsx";
 
@@ -86,7 +87,9 @@ export default function FrontShell({ user, brand, onLogout, children, home = fal
             {brand?.tagline && <small>{brand.tagline}</small>}
           </span>
         ) : <b className="fr-title">{title}</b>}
-        {home ? <Link to="/profil-saya" className="fr-ico" aria-label="Profil saya"><IconUser /></Link>
+        {home ? <Link to="/profil-saya" className="fr-ico" aria-label="Profil saya">
+          {user.avatar ? <img src={imgUrl(user.avatar)} alt={user.name} style={{ width: 30, height: 30, borderRadius: "50%", objectFit: "cover", border: "1.5px solid var(--accent)" }} /> : <IconUser />}
+        </Link>
           : <Link to="/" className="fr-ico" aria-label="Utama"><IconHome /></Link>}
       </header>
       <main className="content fr-content">{children}</main>
@@ -94,7 +97,12 @@ export default function FrontShell({ user, brand, onLogout, children, home = fal
       {open && <div className="fr-scrim" onClick={() => setOpen(false)} />}
       <aside className={`fr-drawer ${open ? "open" : ""}`} aria-hidden={!open}>
         <div className="fr-drawer-head">
-          <img src={logo} alt="" onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/icon-192.png"; }} />
+          <img
+            src={user.avatar ? imgUrl(user.avatar) : logo}
+            alt=""
+            style={user.avatar ? { objectFit: "cover", borderRadius: "50%" } : undefined}
+            onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = "/icon-192.png"; }}
+          />
           <small>{greeting()},</small>
           <b>{user.name}</b>
           <span>
