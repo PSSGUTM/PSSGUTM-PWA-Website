@@ -712,9 +712,9 @@ def last_session_date(db: Session, today: date | None = None) -> date:
 
 def prebet_dates(db: Session, today: date | None = None, days: int | None = None, keep_recent: bool = False):
     """Tarikh latihan/aktiviti akan datang yang prebet perlu sahkan (tanpa cuti & latihan dibatalkan).
-    keep_recent: untuk paparan, kekalkan kotak latihan terkini yang sudah tamat sehingga latihan seterusnya."""
+    keep_recent: untuk paparan, kekalkan latihan semalam sehingga 11:59 mlm hari ini."""
     today = today or today_my()
-    start = last_session_date(db, today) if keep_recent else today
+    start = (today - timedelta(days=1)) if keep_recent else today
     out = []
     n_days = (config.BOOK_DAYS_AHEAD if days is None else days) + (today - start).days
     for d, s in upcoming_dates(db, start, days=n_days):
@@ -1795,19 +1795,49 @@ def cancel_user_trips(db: Session, user: models.User, d: date):
 
 def send_reminders(db: Session, today: date | None = None) -> int:
     today = today or today_my()
+    sent = 0
+
+    # 1) Peringatan sehari sebelum latihan
     target = today + timedelta(days=config.REMINDER_DAYS_BEFORE)
     ev = event_on(db, target)
-    if ev is None or ev.status == EventStatus.cancelled:
-        return 0
-    s = db.get(models.TrainingSession, ev.session_id)
-    sent = 0
-    for uid in {b.user_id for b in db.query(models.Booking).filter_by(
-            training_date=target, status=BookingStatus.confirmed)}:
-        if db.query(models.Notification).filter_by(user_id=uid, kind="reminder", training_date=target).first():
-            continue
-        _notify(db, uid, "reminder", f"Peringatan: latihan {fmt_date(target)}",
-                f"Latihan {fmt12(s.start_time)}. Pilih / batal Pergi & Balik sebelum {fmt12(_hm(config.CUTOFF_TIME))} hari latihan; selepas itu ditutup.", target)
-        sent += 1
+    if ev is not None and ev.status != EventStatus.cancelled:
+        s = db.get(models.TrainingSession, ev.session_id)
+        for uid in {b.user_id for b in db.query(models.Booking).filter_by(
+                training_date=target, status=BookingStatus.confirmed)}:
+            if db.query(models.Notification).filter_by(user_id=uid, kind="reminder", training_date=target).first():
+                continue
+            _notify(db, uid, "reminder", f"Peringatan: latihan {fmt_date(target)}",
+                    f"Latihan {fmt12(s.start_time)}. Pilih / batal Pergi & Balik sebelum {fmt12(_hm(config.CUTOFF_TIME))} hari latihan; selepas itu ditutup.",
+                    target, ref=f"remind_pre:{uid}:{target.isoformat()}")
+            sent += 1
+
+    # 2) Peringatan pada HARI LATIHAN (pengangkutan & latihan hari ini)
+    ev_today = event_on(db, today)
+    if ev_today is not None and ev_today.status != EventStatus.cancelled and not is_holiday(db, today):
+        s_today = db.get(models.TrainingSession, ev_today.session_id)
+        venue = db.get(models.Venue, ev_today.venue_id) if ev_today.venue_id else None
+        venue_str = f" di {venue.name}" if venue else ""
+        pax_uids = {b.user_id for b in db.query(models.Booking).filter_by(
+            training_date=today, status=BookingStatus.confirmed)}
+        for uid in pax_uids:
+            _notify(
+                db, uid, "reminder",
+                f"Latihan & Pengangkutan Hari Ini ({fmt_date(today)})",
+                f"Ada latihan {s_today.name} pada {fmt12(s_today.start_time)}{venue_str}. Pengangkutan bermula {pickup_window(s_today)}. Sila bersiap sedia di checkpoint anda.",
+                today, link="/penumpang", ref=f"today_pax:{uid}:{today.isoformat()}",
+            )
+            sent += 1
+        for u in db.query(models.User).filter_by(active=True).all():
+            if u.id in pax_uids:
+                continue
+            _notify(
+                db, u.id, "reminder",
+                f"Ada Latihan Hari Ini ({fmt_date(today)})",
+                f"Latihan {s_today.name} bermula jam {fmt12(s_today.start_time)}{venue_str}.",
+                today, link="/", ref=f"today_train:{u.id}:{today.isoformat()}",
+            )
+            sent += 1
+
     db.commit()
     return sent
 

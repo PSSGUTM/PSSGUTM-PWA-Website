@@ -1,6 +1,6 @@
 import os
 import secrets
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
@@ -31,11 +31,11 @@ def send_feedback(data: FeedbackIn, user: models.User = Depends(get_current_user
 
 @router.get("/bookings")
 def my_bookings(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Trip akan datang (dan latihan terkini yang baru tamat, sehingga latihan seterusnya), dikumpul ikut tarikh."""
+    """Trip akan datang (dan latihan semalam sehingga 11:59 mlm hari ini), dikumpul ikut tarikh."""
     svc.ensure_events(db)
     rows = (db.query(models.Booking)
             .filter(models.Booking.user_id == user.id,
-                    models.Booking.training_date >= svc.last_session_date(db))
+                    models.Booking.training_date >= svc.today_my() - timedelta(days=1))
             .order_by(models.Booking.training_date, models.Booking.direction).all())
     points = {p.id: p.name for p in db.query(models.PickupPoint)}
     vehicles = {v.id: v for v in db.query(models.Vehicle)}

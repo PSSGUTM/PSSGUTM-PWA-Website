@@ -37,7 +37,7 @@ def dashboard(db: Session = Depends(get_db)):
     svc.ensure_events(db)
     today = svc.today_my()
     events = (db.query(models.TrainingEvent)
-              .filter(models.TrainingEvent.training_date >= today,
+              .filter(models.TrainingEvent.training_date >= today - timedelta(days=1),
                       models.TrainingEvent.training_date <= today + timedelta(days=config.GENERATE_DAYS_AHEAD))
               .order_by(models.TrainingEvent.training_date).all())
     return [svc.event_overview(db, ev) for ev in events]
