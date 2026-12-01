@@ -631,27 +631,33 @@ def is_persatuan_admin(db: Session, user: models.User) -> bool:
 
 
 def is_transport_admin_post(db: Session, person_id: int) -> bool:
-    """Semak sama ada ahli memegang jawatan aktif sebagai MT atau Biro BKK (auto admin transport)."""
+    """Semak sama ada ahli memegang jawatan aktif sebagai MT, Biro BKK, atau Seki bawah BKK (auto admin transport)."""
     cur_sess = pp.session_now(db, svc.today_my())
     posts = db.query(Post).filter(
         Post.person_id == person_id,
         Post.current.is_(True),
-        Post.level.in_(("MT", "Biro")),
+        Post.level.in_(("MT", "Biro", "Sekretariat")),
         (Post.session == cur_sess) | (Post.session == "") | (Post.session.is_(None)),
     ).all()
     if not posts:
         posts = db.query(Post).filter(
             Post.person_id == person_id,
             Post.current.is_(True),
-            Post.level.in_(("MT", "Biro")),
+            Post.level.in_(("MT", "Biro", "Sekretariat")),
         ).all()
     for post in posts:
         if post.level == "MT":
             return True
-        if post.level == "Biro" and post.biro_id:
+        if post.biro_id:
             b = db.get(Biro, post.biro_id)
-            if b and b.parent_id is None and "BKK" in b.name.upper():
+            if not b:
+                continue
+            if "BKK" in b.name.upper():
                 return True
+            if b.parent_id:
+                parent = db.get(Biro, b.parent_id)
+                if parent and "BKK" in parent.name.upper():
+                    return True
     return False
 
 

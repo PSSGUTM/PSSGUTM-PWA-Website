@@ -444,7 +444,7 @@ function Biro() {
       <div className="card">
         <h3>Biro dan sekretariat (seki)</h3>
         <p className="small muted">
-          <b>MT & Biro</b> boleh akses semua bahagian pengurusan persatuan (MT & Biro BKK juga auto jadi admin transport).{" "}
+          <b>MT &amp; Biro</b> boleh akses semua bahagian pengurusan persatuan (MT, Biro BKK &amp; Seki bawah BKK juga auto jadi admin transport).{" "}
           <b>Sekretariat (Seki)</b> hanya boleh akses bahagian yang dipilih di bawah sahaja.
         </p>
         {sorted.map((b) => (
