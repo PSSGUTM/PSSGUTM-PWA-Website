@@ -94,33 +94,35 @@ function AvatarBox({ profile, onChange }) {
     .toUpperCase();
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "1rem", margin: ".6rem 0 1rem", padding: ".6rem .8rem", background: "rgba(255,255,255,0.04)", borderRadius: 12 }}>
-      {profile.avatar ? (
-        <img
-          src={imgUrl(profile.avatar)}
-          alt="Avatar"
-          onClick={() => setZoomImg(true)}
-          style={{ width: 72, height: 72, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--accent, #D4A94E)", flexShrink: 0, cursor: "pointer" }}
-        />
-      ) : (
-        <div style={{ width: 72, height: 72, borderRadius: "50%", background: "var(--primary, #6B1F1F)", color: "var(--accent, #D4A94E)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.4rem", fontWeight: "bold", border: "2px solid var(--line)", flexShrink: 0 }}>
-          {initials || "👤"}
-        </div>
-      )}
-      <div>
-        <b className="small" style={{ display: "block", marginBottom: ".3rem" }}>Gambar Profil</b>
-        <input type="file" accept="image/*" ref={fileRef} onChange={onPick} style={{ display: "none" }} />
-        <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
-          <button type="button" className="btn ghost small" disabled={busy} onClick={() => fileRef.current?.click()}>
-            {busy ? "Memproses…" : "📷 Tukar Gambar"}
-          </button>
-          {profile.avatar && (
-            <button type="button" className="btn ghost danger small" disabled={busy} onClick={onDelete}>
-              Padam
+    <div style={{ margin: ".6rem 0 1rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "1rem", padding: ".6rem .8rem", background: "rgba(255,255,255,0.04)", borderRadius: 12 }}>
+        {profile.avatar ? (
+          <img
+            src={imgUrl(profile.avatar)}
+            alt="Avatar"
+            onClick={() => setZoomImg(true)}
+            style={{ width: 72, height: 72, borderRadius: "50%", objectFit: "cover", border: "2px solid var(--accent, #D4A94E)", flexShrink: 0, cursor: "pointer" }}
+          />
+        ) : (
+          <div style={{ width: 72, height: 72, borderRadius: "50%", background: "var(--primary, #6B1F1F)", color: "var(--accent, #D4A94E)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.4rem", fontWeight: "bold", border: "2px solid var(--line)", flexShrink: 0 }}>
+            {initials || "👤"}
+          </div>
+        )}
+        <div>
+          <b className="small" style={{ display: "block", marginBottom: ".3rem" }}>Gambar Profil</b>
+          <input type="file" accept="image/*" ref={fileRef} onChange={onPick} style={{ display: "none" }} />
+          <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
+            <button type="button" className="btn ghost small" disabled={busy} onClick={() => fileRef.current?.click()}>
+              {busy ? "Memproses…" : "📷 Tukar Gambar"}
             </button>
-          )}
+            {profile.avatar && (
+              <button type="button" className="btn ghost danger small" disabled={busy} onClick={onDelete}>
+                Padam
+              </button>
+            )}
+          </div>
+          {msg && <p className="small muted" style={{ margin: ".3rem 0 0" }}>{msg}</p>}
         </div>
-        {msg && <p className="small muted" style={{ margin: ".3rem 0 0" }}>{msg}</p>}
       </div>
       {cropSrc && <AvatarCropper src={cropSrc} onCancel={closeCrop} onDone={onCropped} />}
       {zoomImg && profile.avatar && <ImageModal src={imgUrl(profile.avatar)} title={profile.name} onClose={() => setZoomImg(false)} />}

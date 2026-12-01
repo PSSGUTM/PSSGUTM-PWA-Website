@@ -89,51 +89,59 @@ export default function AvatarCropper({ src, onCancel, onDone }) {
   };
 
   return (
-    <div className="fr-sheet" role="dialog" style={{ zIndex: 999 }}>
-      <div className="fr-sheet-card" style={{ maxWidth: 340, textAlign: "center" }}>
-        <h3 style={{ marginTop: 0 }}>✂️ Sunting &amp; Crop Gambar</h3>
-        <p className="small muted" style={{ margin: "-.3rem 0 .7rem" }}>Seret gambar untuk laras kedudukan, atau zum masuk/keluar.</p>
-        <div
-          style={{
-            position: "relative",
-            width: BOX,
-            height: BOX,
-            margin: "0 auto",
-            borderRadius: "50%",
-            overflow: "hidden",
-            border: "2.5px solid var(--accent, #D4A94E)",
-            touchAction: "none",
-            cursor: "grab",
-            background: "#111",
-          }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          <canvas ref={canvasRef} width={BOX} height={BOX} style={{ display: "block", width: BOX, height: BOX }} />
-        </div>
+    <div
+      style={{
+        marginTop: ".6rem",
+        marginBottom: "1rem",
+        padding: "1rem",
+        borderRadius: 14,
+        border: "1.5px solid var(--accent, #D4A94E)",
+        background: "var(--card)",
+        textAlign: "center",
+      }}
+    >
+      <h4 style={{ margin: "0 0 .25rem" }}>✂️ Sunting &amp; Crop Gambar</h4>
+      <p className="small muted" style={{ margin: "0 0 .7rem" }}>Seret gambar untuk laras kedudukan, atau zum masuk/keluar.</p>
+      <div
+        style={{
+          position: "relative",
+          width: BOX,
+          height: BOX,
+          margin: "0 auto",
+          borderRadius: "50%",
+          overflow: "hidden",
+          border: "2.5px solid var(--accent, #D4A94E)",
+          touchAction: "none",
+          cursor: "grab",
+          background: "#111",
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
+        <canvas ref={canvasRef} width={BOX} height={BOX} style={{ display: "block", width: BOX, height: BOX }} />
+      </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: ".6rem", margin: ".9rem 0 .6rem" }}>
-          <span className="small">🔍</span>
-          <input
-            type="range"
-            min="1"
-            max="3"
-            step="0.05"
-            value={zoom}
-            onChange={(e) => setZoom(Number(e.target.value))}
-            style={{ flex: 1, margin: 0, padding: 0 }}
-          />
-          <button type="button" className="btn ghost small" onClick={() => setRot((r) => (r + 90) % 360)}>
-            ↻ Putar
-          </button>
-        </div>
+      <div style={{ display: "flex", alignItems: "center", gap: ".6rem", margin: ".85rem 0 .6rem" }}>
+        <span className="small">🔍</span>
+        <input
+          type="range"
+          min="1"
+          max="3"
+          step="0.05"
+          value={zoom}
+          onChange={(e) => setZoom(Number(e.target.value))}
+          style={{ flex: 1, margin: 0, padding: 0 }}
+        />
+        <button type="button" className="btn ghost small" onClick={() => setRot((r) => (r + 90) % 360)}>
+          ↻ Putar
+        </button>
+      </div>
 
-        <div className="actions" style={{ justifyContent: "center" }}>
-          <button type="button" className="btn" onClick={save}>Simpan Gambar</button>
-          <button type="button" className="btn ghost" onClick={onCancel}>Batal</button>
-        </div>
+      <div className="actions" style={{ justifyContent: "center" }}>
+        <button type="button" className="btn" onClick={save}>Simpan Gambar</button>
+        <button type="button" className="btn ghost" onClick={onCancel}>Batal</button>
       </div>
     </div>
   );
