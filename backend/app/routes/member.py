@@ -54,7 +54,7 @@ def update_profile(data: ProfileUpdate, user: models.User = Depends(get_current_
             r.gender = data.gender
     if data.college_id and data.college_id != user.college_id:
         col = db.get(models.College, data.college_id)
-        is_prebet = user.role == models.Role.driver
+        is_prebet = user.role in (models.Role.driver, models.Role.admin)
         if col is None or (not col.transport_available and not is_prebet):
             raise HTTPException(400, "Kolej tak sah atau tiada perkhidmatan pengangkutan")
         user.college_id = col.id

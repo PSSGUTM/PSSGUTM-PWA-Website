@@ -147,7 +147,7 @@ export default function App() {
   }
   const user = session.user;
   const onProfile = (u) => { const n = { ...session, user: { ...session.user, ...u } }; auth.set(n); setSession(n); };
-  const adminEl = <Admin brand={brand} onBrand={(b) => { applyBranding(b); setBrand({ ...brand, ...b, logo_url: `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/branding/logo?v=${Date.now()}` }); }} />;
+  const adminEl = <Admin user={user} brand={brand} onBrand={(b) => { applyBranding(b); setBrand({ ...brand, ...b, logo_url: `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/branding/logo?v=${Date.now()}` }); }} />;
   // Halaman muka depan baharu (header + menu sisi, tiada tab bawah)
   const F = (title, el, home = false) => <FrontShell user={user} brand={brand} onLogout={logout} title={title} home={home}>{el}</FrontShell>;
   return (
@@ -188,7 +188,7 @@ export default function App() {
               <Route path="/profil" element={<Setup onProfile={onProfile} />} />
               <Route path="/setup" element={<Navigate to="/profil" replace />} />
               <Route path="/driver" element={<Driver />} />
-              <Route path="/prebet" element={<Navigate to="/transport" replace />} />
+              <Route path="/prebet" element={<Prebet user={user} />} />
               <Route path="/pendapatan" element={<Pendapatan />} />
               <Route path="/bayaran" element={<Bayaran />} />
               <Route path="/rules" element={<Rules />} />
