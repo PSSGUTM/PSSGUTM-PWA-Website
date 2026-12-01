@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { api, auth } from "../api.js";
 import PasswordInput from "../components/PasswordInput.jsx";
 import { ThemeSwitch } from "../components/Theme.jsx";
+import AvatarCropper from "../components/AvatarCropper.jsx";
 import { imgUrl } from "../formapi.js";
 
 function PasswordBox() {
@@ -31,14 +32,28 @@ function AvatarBox({ profile, onChange }) {
   const fileRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [cropSrc, setCropSrc] = useState("");
 
-  const onUpload = async (e) => {
+  const onPick = (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
+    setMsg("");
+    const url = URL.createObjectURL(f);
+    setCropSrc(url);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const closeCrop = () => {
+    if (cropSrc) URL.revokeObjectURL(cropSrc);
+    setCropSrc("");
+  };
+
+  const onCropped = async (file) => {
+    closeCrop();
     setBusy(true);
     setMsg("");
     try {
-      const r = await api.upload("/profile/avatar", f);
+      const r = await api.upload("/profile/avatar", file);
       const updated = { ...profile, avatar: r.avatar };
       onChange(updated);
       const cur = auth.get();
@@ -48,7 +63,6 @@ function AvatarBox({ profile, onChange }) {
       setMsg("Ralat: " + err.message);
     } finally {
       setBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
     }
   };
 
@@ -88,7 +102,7 @@ function AvatarBox({ profile, onChange }) {
       )}
       <div>
         <b className="small" style={{ display: "block", marginBottom: ".3rem" }}>Gambar Profil</b>
-        <input type="file" accept="image/*" ref={fileRef} onChange={onUpload} style={{ display: "none" }} />
+        <input type="file" accept="image/*" ref={fileRef} onChange={onPick} style={{ display: "none" }} />
         <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
           <button type="button" className="btn ghost small" disabled={busy} onClick={() => fileRef.current?.click()}>
             {busy ? "Memproses…" : "📷 Tukar Gambar"}
@@ -101,6 +115,7 @@ function AvatarBox({ profile, onChange }) {
         </div>
         {msg && <p className="small muted" style={{ margin: ".3rem 0 0" }}>{msg}</p>}
       </div>
+      {cropSrc && <AvatarCropper src={cropSrc} onCancel={closeCrop} onDone={onCropped} />}
     </div>
   );
 }
