@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, fmtDate } from "../api.js";
 import { imgUrl } from "../formapi.js";
 import ImageModal from "../components/ImageModal.jsx";
+import BeltBar from "../components/BeltBar.jsx";
 
 const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
@@ -86,7 +87,12 @@ export function ProfilSaya({ user }) {
         </div>
       </div>
       <div className="card">
-        {p?.kind === "SG" && p.belt && <div className="row"><span className="muted">Bengkung</span><b>{p.belt}</b></div>}
+        {p?.kind === "SG" && p.belt && (
+          <div style={{ marginBottom: ".5rem" }}>
+            <div className="row"><span className="muted">Bengkung</span><b>{p.belt}</b></div>
+            <BeltBar name={p.belt} color={p.belt_color} cularCount={p.belt_cular_count} cularColor={p.belt_cular_color} height={18} />
+          </div>
+        )}
         <div className="row"><span className="muted">Kolej</span><b>{p?.college || user.college || "–"}</b></div>
         {p?.study_level && <div className="row"><span className="muted">Peringkat pengajian</span><b>{p.study_level}</b></div>}
         <div className="row"><span className="muted">Telefon</span><b>{user.phone || p?.phone || "–"}</b></div>

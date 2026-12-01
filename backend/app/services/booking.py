@@ -141,19 +141,39 @@ KIND_DEFAULTS = {  # jenis -> (tahap, pautan lalai). tahap: info | task | warnin
 
 
 def _notify(db, user_id, kind, title, body="", training_date=None, severity=None, link=None, ref=""):
-    """Tambah notifikasi. Jika 'ref' diberi dan notifikasi tak dibaca dengan ref sama masih ada untuk pengguna ini, kemas kini sahaja."""
+    """Tambah notifikasi. Jika 'ref' diberi:
+    - Selain 'warning': jika pernah dipadam oleh pengguna, jangan ulang semula.
+    - Untuk 'warning': jika pernah dipadam atau diulang untuk latihan seterusnya, tandakan is_repeat=True (boleh dipadam).
+    """
+    from . import push as push_svc
     dsev, dlink = KIND_DEFAULTS.get(kind, ("info", ""))
     severity = severity or dsev
     link = dlink if link is None else link
-    if ref:
+    is_repeat = False
+    if ref and user_id is not None:
+        dismissed = db.query(models.NotificationDismissal).filter_by(user_id=user_id, ref=ref).first()
+        if dismissed is not None:
+            if severity != "warning":
+                return None
+            is_repeat = True
         old = db.query(models.Notification).filter_by(user_id=user_id, ref=ref).first()
         if old is not None:
+            if severity == "warning" and (old.training_date != training_date or warning_deletable(db, old)):
+                old.is_repeat = True
             old.title, old.body, old.severity, old.link, old.kind = title[:150], body[:500], severity, link, kind
             old.training_date, old.read = training_date, False
+            try:
+                push_svc.send_push(db, user_id, title, body, link)
+            except Exception:
+                pass
             return old
     n = models.Notification(user_id=user_id, kind=kind, title=title[:150], body=body[:500], training_date=training_date,
-                            severity=severity, link=link, ref=ref)
+                            severity=severity, link=link, ref=ref, is_repeat=is_repeat)
     db.add(n)
+    try:
+        push_svc.send_push(db, user_id, title, body, link)
+    except Exception:
+        pass
     return n
 
 
@@ -247,7 +267,7 @@ def warning_unlock_date(db: Session, n) -> date:
 
 
 def warning_deletable(db: Session, n, today: date | None = None) -> bool:
-    if (n.severity or "info") != "warning":
+    if (n.severity or "info") != "warning" or getattr(n, "is_repeat", False):
         return True
     return (today or today_my()) >= warning_unlock_date(db, n)
 

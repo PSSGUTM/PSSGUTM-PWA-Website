@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, fmtDate } from "../api.js";
 import { useToast } from "../components/Toast.jsx";
 import { sendForm, imgUrl } from "../formapi.js";
+import BeltBar from "../components/BeltBar.jsx";
 
 const fail = (e) => alert(e.message);
 const GENDER = { male: "Lelaki", female: "Perempuan" };
@@ -301,6 +302,16 @@ function Import({ onDone }) {
     URL.revokeObjectURL(url);
   };
 
+  const downloadCurrent = async (path, filename) => {
+    try {
+      const u = await api.blobUrl(path);
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = filename;
+      a.click();
+    } catch (err) { fail(err); }
+  };
+
   return (
     <>
       <div className="card">
@@ -308,7 +319,12 @@ function Import({ onDone }) {
         <p className="small muted">
           Muat naik sekali di sini untuk kemas kini modul <b>Persatuan (Kehadiran & Direktori)</b> dan <b>Pengangkutan (Kelayakan Prebet/Ahli)</b> secara serentak.
         </p>
-        <p><a href="#sample" onClick={downloadSampleCsv}>⬇️ Muat turun contoh templat CSV (.csv)</a></p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: ".6rem", marginBottom: ".6rem" }}>
+          <a href="#sample" onClick={downloadSampleCsv}>⬇️ Contoh templat (.csv)</a>
+          <button type="button" className="btn ghost small" onClick={() => downloadCurrent("/persatuan/export-csv", "data_ahli_pssgutm.csv")}>
+            📥 Muat turun data semasa (.csv)
+          </button>
+        </div>
         <input ref={csvRef} type="file" accept=".csv,text/csv,text/plain" onChange={(e) => { setCsvFile(e.target.files[0]); setCsvRes(null); }} />
         <div className="actions">
           <button className="btn" disabled={!csvFile || csvBusy} onClick={runCsv}>
@@ -332,7 +348,12 @@ function Import({ onDone }) {
       <div className="card">
         <h3>📊 Import Penuh Format Excel (.xlsx)</h3>
         <p className="small muted">Guna fail format rasmi jika ada maklumat terperinci bengkung dan jawatan biro. Rekod dipadankan melalui emel.</p>
-        <p><a href="/format-import-PSSGUTM.xlsx" download>⬇️ Muat turun format import (.xlsx)</a></p>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: ".6rem", marginBottom: ".6rem" }}>
+          <a href="/format-import-PSSGUTM.xlsx" download>⬇️ Format import (.xlsx)</a>
+          <button type="button" className="btn ghost small" onClick={() => downloadCurrent("/persatuan/export-excel", "data_persatuan_pssgutm.xlsx")}>
+            📥 Muat turun data semasa (.xlsx)
+          </button>
+        </div>
         <input ref={ref} type="file" accept=".xlsx" onChange={(e) => { setFile(e.target.files[0]); setRes(null); }} />
         <div className="actions">
           <button className="btn ghost" disabled={!file || busy} onClick={() => run(true)}>1. Semak dahulu</button>
@@ -354,9 +375,13 @@ function Import({ onDone }) {
 }
 
 /* ---------- Bengkung ---------- */
+const BELT_SWATCHES = ["#f5f5f5", "#2c2c2c", "#2e7d32", "#c62828", "#f9a825", "#1565c0", "#6a1b9a", "#d4a94e"];
+
 function Bengkung() {
   const [rows, load] = useLoad("/persatuan/belts");
-  const [name, setName] = useState("");
+  const [nf, setNf] = useState({ name: "", color: "#2c2c2c", cular_count: 0, cular_color: "#d4a94e" });
+  const [editId, setEditId] = useState(null);
+  const [ef, setEf] = useState({ name: "", color: "#2c2c2c", cular_count: 0, cular_color: "#d4a94e" });
   if (!rows) return <p className="muted">Memuatkan…</p>;
   const move = (i, d) => {
     const ids = rows.map((b) => b.id);
@@ -365,24 +390,110 @@ function Bengkung() {
     [ids[i], ids[j]] = [ids[j], ids[i]];
     api.put("/persatuan/belts/order", ids).then(load).catch(fail);
   };
+  const saveEdit = (e) => {
+    e.preventDefault();
+    api.put(`/persatuan/belts/${editId}`, {
+      name: ef.name,
+      color: ef.color,
+      cular_count: Number(ef.cular_count || 0),
+      cular_color: ef.cular_color,
+    }).then(() => { setEditId(null); load(); }).catch(fail);
+  };
   return (
     <div className="card">
       <h3>Peringkat bengkung</h3>
-      <p className="small muted">Dari paling bawah (atas senarai) ke paling atas.</p>
+      <p className="small muted">Dari paling bawah (atas senarai) ke paling atas. Tekan <b>Ubah</b> untuk tetapkan warna bengkung dan cular (belang) di hujung bar.</p>
       {rows.map((b, i) => (
-        <div className="row" key={b.id}>
-          <span>{i + 1}. <b>{b.name}</b></span>
-          <span className="seg">
-            <button onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
-            <button onClick={() => move(i, 1)} disabled={i === rows.length - 1}>↓</button>
-            <button onClick={() => { const n = prompt("Nama baharu", b.name); if (n && n.trim()) api.put(`/persatuan/belts/${b.id}`, { name: n }).then(load).catch(fail); }}>Ubah</button>
-            <button onClick={() => confirm(`Padam ${b.name}?`) && api.del(`/persatuan/belts/${b.id}`).then(load).catch(fail)}>Padam</button>
-          </span>
+        <div key={b.id} style={{ padding: ".65rem 0", borderBottom: "1px solid var(--line)" }}>
+          <div className="row" style={{ flexWrap: "wrap", gap: ".5rem" }}>
+            <span>{i + 1}. <b>{b.name}</b>{b.cular_count > 0 && <span className="small muted"> · {b.cular_count} cular</span>}</span>
+            <span className="seg">
+              <button onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
+              <button onClick={() => move(i, 1)} disabled={i === rows.length - 1}>↓</button>
+              <button onClick={() => {
+                if (editId === b.id) setEditId(null);
+                else {
+                  setEditId(b.id);
+                  setEf({
+                    name: b.name,
+                    color: b.color || "#2c2c2c",
+                    cular_count: b.cular_count || 0,
+                    cular_color: b.cular_color || "#d4a94e",
+                  });
+                }
+              }}>Ubah</button>
+              <button onClick={() => confirm(`Padam ${b.name}?`) && api.del(`/persatuan/belts/${b.id}`).then(load).catch(fail)}>Padam</button>
+            </span>
+          </div>
+          <div style={{ marginTop: ".4rem" }}>
+            <BeltBar name={b.name} color={b.color} cularCount={b.cular_count} cularColor={b.cular_color} />
+          </div>
+          {editId === b.id && (
+            <form onSubmit={saveEdit} style={{ marginTop: ".7rem", padding: ".75rem", borderRadius: 12, background: "rgba(255,255,255,0.04)", border: "1px solid var(--line)" }}>
+              <label className="small">Nama bengkung<input required value={ef.name} onChange={(e) => setEf({ ...ef, name: e.target.value })} /></label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: ".8rem", marginTop: ".5rem" }}>
+                <label className="small" style={{ flex: "1 1 130px" }}>
+                  Warna bengkung
+                  <div style={{ display: "flex", alignItems: "center", gap: ".4rem", marginTop: ".25rem" }}>
+                    <input type="color" value={ef.color} onChange={(e) => setEf({ ...ef, color: e.target.value })} style={{ width: 42, height: 34, padding: 2 }} />
+                    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                      {BELT_SWATCHES.map((c) => (
+                        <button type="button" key={c} onClick={() => setEf({ ...ef, color: c })} style={{ width: 20, height: 20, borderRadius: "50%", background: c, border: ef.color === c ? "2px solid var(--accent)" : "1px solid rgba(255,255,255,0.3)", padding: 0, cursor: "pointer" }} />
+                      ))}
+                    </div>
+                  </div>
+                </label>
+                <label className="small" style={{ flex: "0 1 110px" }}>
+                  Bil. cular
+                  <select value={ef.cular_count} onChange={(e) => setEf({ ...ef, cular_count: Number(e.target.value) })}>
+                    {[0, 1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n === 0 ? "Tiada" : `${n} cular`}</option>)}
+                  </select>
+                </label>
+                {ef.cular_count > 0 && (
+                  <label className="small" style={{ flex: "1 1 130px" }}>
+                    Warna cular
+                    <div style={{ display: "flex", alignItems: "center", gap: ".4rem", marginTop: ".25rem" }}>
+                      <input type="color" value={ef.cular_color} onChange={(e) => setEf({ ...ef, cular_color: e.target.value })} style={{ width: 42, height: 34, padding: 2 }} />
+                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        {BELT_SWATCHES.map((c) => (
+                          <button type="button" key={c} onClick={() => setEf({ ...ef, cular_color: c })} style={{ width: 20, height: 20, borderRadius: "50%", background: c, border: ef.cular_color === c ? "2px solid var(--accent)" : "1px solid rgba(255,255,255,0.3)", padding: 0, cursor: "pointer" }} />
+                        ))}
+                      </div>
+                    </div>
+                  </label>
+                )}
+              </div>
+              <div style={{ marginTop: ".6rem" }}>
+                <BeltBar name={ef.name} color={ef.color} cularCount={ef.cular_count} cularColor={ef.cular_color} />
+              </div>
+              <div className="actions" style={{ marginTop: ".6rem" }}>
+                <button className="btn small">Simpan</button>
+                <button type="button" className="btn ghost small" onClick={() => setEditId(null)}>Batal</button>
+              </div>
+            </form>
+          )}
         </div>
       ))}
-      <form className="row" onSubmit={(e) => { e.preventDefault(); api.post("/persatuan/belts", { name }).then(() => { setName(""); load(); }).catch(fail); }}>
-        <input placeholder="Bengkung baharu (di paling atas)" value={name} onChange={(e) => setName(e.target.value)} required />
-        <button className="btn">Tambah</button>
+      <form onSubmit={(e) => {
+        e.preventDefault();
+        api.post("/persatuan/belts", {
+          name: nf.name,
+          color: nf.color,
+          cular_count: Number(nf.cular_count || 0),
+          cular_color: nf.cular_color,
+        }).then(() => { setNf({ name: "", color: "#2c2c2c", cular_count: 0, cular_color: "#d4a94e" }); load(); }).catch(fail);
+      }} style={{ marginTop: "1rem" }}>
+        <div className="row" style={{ flexWrap: "wrap", gap: ".5rem" }}>
+          <input style={{ flex: "1 1 180px" }} placeholder="Bengkung baharu (di paling atas)" value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} required />
+          <input type="color" title="Warna bengkung" value={nf.color} onChange={(e) => setNf({ ...nf, color: e.target.value })} style={{ width: 44, height: 38, padding: 2 }} />
+          <select style={{ width: "auto" }} value={nf.cular_count} onChange={(e) => setNf({ ...nf, cular_count: Number(e.target.value) })}>
+            {[0, 1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n === 0 ? "0 cular" : `${n} cular`}</option>)}
+          </select>
+          {nf.cular_count > 0 && (
+            <input type="color" title="Warna cular" value={nf.cular_color} onChange={(e) => setNf({ ...nf, cular_color: e.target.value })} style={{ width: 44, height: 38, padding: 2 }} />
+          )}
+          <button className="btn">Tambah</button>
+        </div>
       </form>
     </div>
   );

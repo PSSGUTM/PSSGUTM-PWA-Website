@@ -211,11 +211,16 @@ def payment_qr(user: models.User = Depends(get_current_user), db: Session = Depe
 
 @router.get("/notifications")
 def notifications(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    gone = {d.notification_id for d in db.query(models.NotificationDismissal).filter_by(user_id=user.id)}
+    dismissals = db.query(models.NotificationDismissal).filter_by(user_id=user.id).all()
+    gone_ids = {d.notification_id for d in dismissals if d.notification_id is not None}
+    gone_refs = {d.ref for d in dismissals if d.ref}
     rows = (db.query(models.Notification)
             .filter((models.Notification.user_id == user.id) | (models.Notification.user_id.is_(None)))
             .order_by(models.Notification.created_at.desc()).limit(80).all())
-    rows = [n for n in rows if n.id not in gone][:50]
+    rows = [
+        n for n in rows
+        if n.id not in gone_ids and not (n.user_id is None and (n.severity or "info") != "warning" and n.ref and n.ref in gone_refs)
+    ][:50]
     today = svc.today_my()
     order = {"warning": 0, "task": 1, "info": 2}
     rows.sort(key=lambda n: (order.get(n.severity, 2), -n.created_at.timestamp()))
@@ -227,7 +232,7 @@ def notifications(user: models.User = Depends(get_current_user), db: Session = D
 
 @router.delete("/notifications/{nid}")
 def delete_notification(nid: int, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Padam notifikasi (amaran hanya pada tarikh latihan seterusnya)."""
+    """Padam notifikasi (amaran awal hanya pada tarikh latihan seterusnya; amaran ulangan boleh dipadam terus)."""
     n = db.get(models.Notification, nid)
     if n is None or (n.user_id is not None and n.user_id != user.id):
         raise HTTPException(404, "Tak jumpa")
@@ -236,8 +241,10 @@ def delete_notification(nid: int, user: models.User = Depends(get_current_user),
         raise HTTPException(400, f"Amaran ini boleh dipadam pada {d.strftime('%d/%m/%Y')} (tarikh latihan seterusnya)")
     if n.user_id is None:
         if not db.query(models.NotificationDismissal).filter_by(user_id=user.id, notification_id=nid).first():
-            db.add(models.NotificationDismissal(user_id=user.id, notification_id=nid))
+            db.add(models.NotificationDismissal(user_id=user.id, notification_id=nid, ref=n.ref or ""))
     else:
+        if n.ref and not db.query(models.NotificationDismissal).filter_by(user_id=user.id, ref=n.ref).first():
+            db.add(models.NotificationDismissal(user_id=user.id, notification_id=None, ref=n.ref))
         db.delete(n)
     db.commit()
     return {"ok": True}
@@ -251,3 +258,54 @@ def mark_read(nid: int, user: models.User = Depends(get_current_user), db: Sessi
     n.read = True
     db.commit()
     return {"ok": True}
+
+
+# ---- Web Push (notifikasi telefon percuma melalui VAPID) ----
+
+class PushSubIn(BaseModel):
+    endpoint: str
+    keys: dict[str, str]
+
+
+@router.get("/push/vapid-key")
+def push_vapid_key(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..services import push as push_svc
+    return {"public_key": push_svc.public_key(db)}
+
+
+@router.post("/push/subscribe")
+def push_subscribe(data: PushSubIn, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    p256dh = (data.keys or {}).get("p256dh", "")
+    auth_key = (data.keys or {}).get("auth", "")
+    if not data.endpoint or not p256dh or not auth_key:
+        raise HTTPException(400, "Data langganan push tidak lengkap")
+    existing = db.query(models.PushSubscription).filter_by(endpoint=data.endpoint).first()
+    if existing:
+        existing.user_id = user.id
+        existing.p256dh = p256dh
+        existing.auth = auth_key
+    else:
+        db.add(models.PushSubscription(user_id=user.id, endpoint=data.endpoint, p256dh=p256dh, auth=auth_key))
+    db.commit()
+    return {"ok": True}
+
+
+class PushUnsubIn(BaseModel):
+    endpoint: str
+
+
+@router.post("/push/unsubscribe")
+def push_unsubscribe(data: PushUnsubIn, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    sub = db.query(models.PushSubscription).filter_by(user_id=user.id, endpoint=data.endpoint).first()
+    if sub:
+        db.delete(sub)
+        db.commit()
+    return {"ok": True}
+
+
+@router.post("/push/test")
+def push_test(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from ..services import push as push_svc
+    sent = push_svc.send_push(db, user.id, "PSSGUTM Notifikasi", "Notifikasi telefon berjaya diaktifkan ✅", "/notis")
+    db.commit()
+    return {"sent": sent}

@@ -4,6 +4,7 @@ import PasswordInput from "../components/PasswordInput.jsx";
 import { ThemeSwitch } from "../components/Theme.jsx";
 import AvatarCropper from "../components/AvatarCropper.jsx";
 import ImageModal from "../components/ImageModal.jsx";
+import PushToggle from "../components/PushToggle.jsx";
 import { imgUrl } from "../formapi.js";
 
 function PasswordBox() {
@@ -315,6 +316,7 @@ export default function Setup({ onProfile }) {
         <p className="muted small">Ikut tetapan telefon anda, atau pilih sendiri.</p>
         <ThemeSwitch />
       </section>
+      <PushToggle compact />
       <PasswordBox />
     </form>
   );

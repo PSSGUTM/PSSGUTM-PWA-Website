@@ -22,7 +22,7 @@ export const DESTS = [
   { key: "maklum", label: "Maklum Balas", to: "/maklum-balas", Icon: IconChat },
   { key: "sokongan", label: "Sokongan", to: "/sokongan", Icon: IconHelp },
 ];
-export const DEFAULT_FAV = ["transport", "kehadiran", "qr", "simpanan"];
+export const DEFAULT_FAV = ["transport", "kehadiran", "qr", "kewangan"];
 
 export function loadFav() {
   try {

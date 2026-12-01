@@ -71,10 +71,22 @@ def run_migrations():
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE vehicles ADD COLUMN category VARCHAR(10) DEFAULT ''"))
     ncols = {c["name"] for c in insp.get_columns("notifications")}
-    for name, ddl in (("severity", "VARCHAR(10) DEFAULT 'info'"), ("link", "VARCHAR(80) DEFAULT ''"), ("ref", "VARCHAR(80) DEFAULT ''")):
+    for name, ddl in (("severity", "VARCHAR(10) DEFAULT 'info'"), ("link", "VARCHAR(80) DEFAULT ''"),
+                      ("ref", "VARCHAR(80) DEFAULT ''"), ("is_repeat", "BOOLEAN DEFAULT FALSE")):
         if name not in ncols:
             with engine.begin() as conn:
                 conn.execute(text(f"ALTER TABLE notifications ADD COLUMN {name} {ddl}"))
+    if "notification_dismissals" in insp.get_table_names():
+        ndcols = {c["name"] for c in insp.get_columns("notification_dismissals")}
+        if "ref" not in ndcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE notification_dismissals ADD COLUMN ref VARCHAR(80) DEFAULT ''"))
+        if engine.dialect.name == "postgresql":
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE notification_dismissals ALTER COLUMN notification_id DROP NOT NULL"))
+            except Exception:
+                pass
     if "inv_items" in insp.get_table_names() and "image" not in {c["name"] for c in insp.get_columns("inv_items")}:
         with engine.begin() as conn:
             conn.execute(text("ALTER TABLE inv_items ADD COLUMN image VARCHAR(255)"))
@@ -84,6 +96,14 @@ def run_migrations():
             if name not in bicols:
                 with engine.begin() as conn:
                     conn.execute(text(f"ALTER TABLE biros ADD COLUMN {name} BOOLEAN DEFAULT FALSE"))
+    if "belt_levels" in insp.get_table_names():
+        blcols = {c["name"] for c in insp.get_columns("belt_levels")}
+        for name, ddl in (("color", "VARCHAR(20) DEFAULT '#2c2c2c'"),
+                          ("cular_count", "INTEGER DEFAULT 0"),
+                          ("cular_color", "VARCHAR(20) DEFAULT '#d4a94e'")):
+            if name not in blcols:
+                with engine.begin() as conn:
+                    conn.execute(text(f"ALTER TABLE belt_levels ADD COLUMN {name} {ddl}"))
 
 
 def _drop_pickup_unique(insp):

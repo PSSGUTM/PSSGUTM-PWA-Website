@@ -344,18 +344,33 @@ class Notification(Base):
     severity: Mapped[str] = mapped_column(String(10), default="info")
     link: Mapped[str] = mapped_column(String(80), default="")   # laluan dalam app, cth "/driver" atau "/admin?tab=pay"
     ref: Mapped[str] = mapped_column(String(80), default="", index=True)  # kunci unik untuk elak pendua / selesaikan amaran
+    is_repeat: Mapped[bool] = mapped_column(Boolean, default=False)       # True = amaran ulangan (boleh dipadam)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class NotificationDismissal(Base):
-    """Pengguna memadam notifikasi siaran (user_id kosong) untuk dirinya sendiri."""
+    """Pengguna memadam notifikasi supaya tidak berulang (atau amaran ditanda pernah dipadam)."""
 
     __tablename__ = "notification_dismissals"
     __table_args__ = (UniqueConstraint("user_id", "notification_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    notification_id: Mapped[int] = mapped_column(ForeignKey("notifications.id"), index=True)
+    notification_id: Mapped[int | None] = mapped_column(ForeignKey("notifications.id"), index=True)
+    ref: Mapped[str] = mapped_column(String(80), default="", index=True)
+
+
+class PushSubscription(Base):
+    """Langganan Web Push (VAPID) untuk notifikasi terus ke telefon ahli."""
+
+    __tablename__ = "push_subscriptions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(500), unique=True)
+    p256dh: Mapped[str] = mapped_column(String(200))
+    auth: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class Setting(Base):

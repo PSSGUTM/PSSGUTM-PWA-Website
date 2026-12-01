@@ -741,19 +741,28 @@ def need(flag: str):
     return dep
 
 
-def _belt_name(db, p):
+def _belt_info(db, p):
     b = db.get(BeltLevel, p.belt_id) if p.belt_id else None
-    return b.name if b else ""
+    if not b:
+        return {"name": "", "color": "#2c2c2c", "cular_count": 0, "cular_color": "#d4a94e"}
+    return {
+        "name": b.name,
+        "color": getattr(b, "color", "#2c2c2c") or "#2c2c2c",
+        "cular_count": int(getattr(b, "cular_count", 0) or 0),
+        "cular_color": getattr(b, "cular_color", "#d4a94e") or "#d4a94e",
+    }
 
 
 def person_out(db, p: Person, today: date | None = None) -> dict:
     today = today or svc.today_my()
+    bi = _belt_info(db, p)
     return {"id": p.id, "name": p.name, "email": p.email, "phone": p.phone, "gender": p.gender,
             "intake": p.intake, "intake_label": pp.session_label(p.intake) if pp.valid_session(p.intake) else "",
             "kind": p.kind, "member_no": p.member_no,
             "study_end": p.study_end.isoformat() if p.study_end else None, "study_level": p.study_level,
             "college": p.college, "block": p.block, "is_coach": p.is_coach,
-            "belt_id": p.belt_id, "belt": _belt_name(db, p),
+            "belt_id": p.belt_id, "belt": bi["name"],
+            "belt_color": bi["color"], "belt_cular_count": bi["cular_count"], "belt_cular_color": bi["cular_color"],
             "belt_date": p.belt_date.isoformat() if p.belt_date else None, "note": p.note, "active": p.active,
             "due": pp.due_for_conversion(p.kind, p.study_end, today)}
 
@@ -796,7 +805,13 @@ def my_belts(user: models.User = Depends(get_current_user), db: Session = Depend
     out = []
     for h in rows:
         b = db.get(BeltLevel, h.belt_id) if h.belt_id else None
-        out.append({"belt": b.name if b else "", "date": h.on_date.isoformat() if h.on_date else None})
+        out.append({
+            "belt": b.name if b else "",
+            "color": (getattr(b, "color", "#2c2c2c") or "#2c2c2c") if b else "#2c2c2c",
+            "cular_count": int(getattr(b, "cular_count", 0) or 0) if b else 0,
+            "cular_color": (getattr(b, "cular_color", "#d4a94e") or "#d4a94e") if b else "#d4a94e",
+            "date": h.on_date.isoformat() if h.on_date else None,
+        })
     return out
 
 
@@ -804,12 +819,19 @@ def my_belts(user: models.User = Depends(get_current_user), db: Session = Depend
 
 class BeltIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    color: str = "#2c2c2c"
+    cular_count: int = Field(default=0, ge=0, le=10)
+    cular_color: str = "#d4a94e"
 
 
 @router.get("/belts")
 def list_belts(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return [{"id": b.id, "name": b.name, "rank": b.rank}
-            for b in db.query(BeltLevel).order_by(BeltLevel.rank, BeltLevel.id)]
+    return [{
+        "id": b.id, "name": b.name, "rank": b.rank,
+        "color": getattr(b, "color", "#2c2c2c") or "#2c2c2c",
+        "cular_count": int(getattr(b, "cular_count", 0) or 0),
+        "cular_color": getattr(b, "cular_color", "#d4a94e") or "#d4a94e",
+    } for b in db.query(BeltLevel).order_by(BeltLevel.rank, BeltLevel.id)]
 
 
 @router.post("/belts", dependencies=[Depends(need("can_members"))])
@@ -818,7 +840,13 @@ def add_belt(data: BeltIn, db: Session = Depends(get_db)):
     if db.query(BeltLevel).filter(func.lower(BeltLevel.name) == name.lower()).first():
         raise HTTPException(409, "Nama bengkung itu sudah ada")
     top = db.query(func.max(BeltLevel.rank)).scalar()
-    b = BeltLevel(name=name, rank=(top if top is not None else -1) + 1)
+    b = BeltLevel(
+        name=name,
+        rank=(top if top is not None else -1) + 1,
+        color=data.color.strip() or "#2c2c2c",
+        cular_count=data.cular_count,
+        cular_color=data.cular_color.strip() or "#d4a94e",
+    )
     db.add(b)
     db.commit()
     return {"id": b.id}
@@ -844,6 +872,9 @@ def rename_belt(bid: int, data: BeltIn, db: Session = Depends(get_db)):
     if other:
         raise HTTPException(409, "Nama bengkung itu sudah ada")
     b.name = name
+    b.color = data.color.strip() or "#2c2c2c"
+    b.cular_count = data.cular_count
+    b.cular_color = data.cular_color.strip() or "#d4a94e"
     db.commit()
     return {"ok": True}
 
@@ -1471,6 +1502,93 @@ async def import_csv(file: UploadFile = File(...), db: Session = Depends(get_db)
 
     db.commit()
     return {"added": added, "updated": updated, "errors": errors[:30], "error_count": len(errors)}
+
+
+@router.get("/export-csv", dependencies=[Depends(need("can_members"))])
+def export_csv(db: Session = Depends(get_db)):
+    """Muat turun data ahli semasa dalam format CSV."""
+    belts = {b.id: b.name for b in db.query(BeltLevel).all()}
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["no ahli", "nama", "jantina", "kolej", "emel", "telefon", "sesi", "jenis", "bengkung", "aktif"])
+    for p in db.query(Person).order_by(func.lower(Person.name)).all():
+        g = "lelaki" if p.gender == "male" else ("perempuan" if p.gender == "female" else "")
+        w.writerow([
+            p.member_no or "",
+            p.name or "",
+            g,
+            p.college or "",
+            p.email or "",
+            p.phone or "",
+            p.intake or "",
+            p.kind or "SG",
+            belts.get(p.belt_id, "") if p.belt_id else "",
+            "Ya" if p.active else "Tidak",
+        ])
+    return Response(
+        content=("\ufeff" + buf.getvalue()).encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="data_ahli_pssgutm.csv"'},
+    )
+
+
+@router.get("/export-excel", dependencies=[Depends(need("can_members"))])
+def export_excel(db: Session = Depends(get_db)):
+    """Muat turun data semasa persatuan (Ahli, Jawatan, Bengkung) dalam format Excel (.xlsx)."""
+    import openpyxl
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Ahli"
+    belts = {b.id: b for b in db.query(BeltLevel).all()}
+    ws.append(["No Ahli", "Nama", "Emel", "Telefon", "Jantina", "Sesi Masuk", "Jenis", "Kolej", "Blok", "Bengkung", "Tarikh Bengkung", "Jurulatih", "Aktif"])
+    people_map = {}
+    for p in db.query(Person).order_by(func.lower(Person.name)).all():
+        people_map[p.id] = p
+        b = belts.get(p.belt_id) if p.belt_id else None
+        ws.append([
+            p.member_no or "",
+            p.name or "",
+            p.email or "",
+            p.phone or "",
+            "Lelaki" if p.gender == "male" else ("Perempuan" if p.gender == "female" else ""),
+            p.intake or "",
+            p.kind or "SG",
+            p.college or "",
+            p.block or "",
+            b.name if b else "",
+            p.belt_date.isoformat() if p.belt_date else "",
+            "Ya" if p.is_coach else "Tidak",
+            "Ya" if p.active else "Tidak",
+        ])
+
+    ws2 = wb.create_sheet("Jawatan")
+    ws2.append(["No Ahli", "Nama", "Sesi", "Peringkat", "Biro", "Jawatan", "Semasa"])
+    biros = {b.id: b.name for b in db.query(Biro).all()}
+    for j in db.query(Post).order_by(Post.id.desc()).all():
+        p = people_map.get(j.person_id)
+        ws2.append([
+            p.member_no if p else "",
+            p.name if p else "",
+            j.session or "",
+            j.level or "",
+            biros.get(j.biro_id, "") if j.biro_id else "",
+            j.title or "",
+            "Ya" if j.current else "Tidak",
+        ])
+
+    ws3 = wb.create_sheet("Bengkung")
+    ws3.append(["Nama", "Susunan"])
+    for b in db.query(BeltLevel).order_by(BeltLevel.rank, BeltLevel.id).all():
+        ws3.append([b.name, b.rank])
+
+    out = io.BytesIO()
+    wb.save(out)
+    return Response(
+        content=out.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="data_persatuan_pssgutm.xlsx"'},
+    )
 
 
 # ---------------------------------------------------------------- semak nombor ahli tidak sah

@@ -8,12 +8,15 @@ from .database import Base
 
 
 class BeltLevel(Base):
-    """Peringkat bengkung. rank kecil = peringkat bawah. Admin boleh ubah nama, tambah dan susun semula."""
+    """Peringkat bengkung. rank kecil = peringkat bawah. Admin boleh ubah nama, warna, cular dan susun semula."""
     __tablename__ = "belt_levels"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(60), unique=True)
     rank: Mapped[int] = mapped_column(Integer, default=0)
+    color: Mapped[str] = mapped_column(String(20), default="#2c2c2c")
+    cular_count: Mapped[int] = mapped_column(Integer, default=0)
+    cular_color: Mapped[str] = mapped_column(String(20), default="#d4a94e")
 
 
 class Person(Base):
