@@ -40,6 +40,10 @@ export default function PushToggle({ compact = false }) {
         return;
       }
       const reg = await navigator.serviceWorker.ready;
+      await reg.update().catch(() => {});
+      const oldSub = await reg.pushManager.getSubscription().catch(() => null);
+      if (oldSub) await oldSub.unsubscribe().catch(() => {});
+
       const { public_key } = await api.get("/push/vapid-key");
       const newSub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
@@ -50,7 +54,12 @@ export default function PushToggle({ compact = false }) {
       setSub(newSub);
       setMsg("Notifikasi telefon diaktifkan ✅");
     } catch (e) {
-      setMsg("Gagal aktifkan notifikasi: " + (e.message || e));
+      const txt = String(e?.message || e || "");
+      if (txt.toLowerCase().includes("push service error")) {
+        setMsg("Gagal daftar servis Push telefon (FCM). Pastikan: 1) Buka melalui Chrome atau app yang dipasang (bukan browser dalam WhatsApp/Telegram), 2) Matikan VPN / Private DNS / AdGuard jika ada, 3) Cuba tutup & buka semula app, kemudian tekan Benarkan Notifikasi lagi.");
+      } else {
+        setMsg("Gagal aktifkan notifikasi: " + txt);
+      }
     } finally {
       setBusy(false);
     }
