@@ -539,6 +539,27 @@ def ensure_seed(db: Session) -> None:
     except Exception:
         db.rollback()
 
+    # 5. Migrasi sekali sahaja: semua ahli = Ahli Bersekutu kecuali MT/Biro, pernah hadir latihan, atau sudah daftar dalam app
+    try:
+        if db.get(models.Setting, "active_bersekutu_migrated_v1") is None:
+            reg_emails = {(u.email or "").strip().lower() for u in db.query(models.User).all() if u.email}
+            reg_mnos = {(u.member_no or "").strip().upper() for u in db.query(models.User).all() if u.member_no}
+            attended_ids = {pid for (pid,) in db.query(AttendRecord.person_id).distinct().all()}
+            post_ids = {pid for (pid,) in db.query(Post.person_id).filter(Post.current.is_(True)).distinct().all()}
+            for p in db.query(Person).all():
+                em = (p.email or "").strip().lower()
+                mno = (p.member_no or "").strip().upper()
+                p.active = (
+                    (p.id in attended_ids)
+                    or (p.id in post_ids)
+                    or (bool(em) and em in reg_emails)
+                    or (bool(mno) and mno in reg_mnos)
+                )
+            db.add(models.Setting(key="active_bersekutu_migrated_v1", value="1"))
+            db.commit()
+    except Exception:
+        db.rollback()
+
     # 5. Penyelarasan penuh ahli & direktori berasaskan fail rasmi 203 ahli
     try:
         sync_canonical_roster_and_dedup(db)
@@ -997,14 +1018,13 @@ def sync_person_to_roster(db: Session, p: Person, old_mno: str | None = None):
 
         r = db.query(models.MemberRoster).filter_by(member_no=mno).first()
         if r is None:
-            r = models.MemberRoster(member_no=mno)
+            r = models.MemberRoster(member_no=mno, active=True)
             db.add(r)
         r.name = p.name or r.name
         if p.gender in ("male", "female"):
             r.gender = models.Gender(p.gender)
         if col:
             r.college_id = col.id
-        r.active = p.active
     except Exception:
         pass
 
@@ -1341,7 +1361,7 @@ async def import_xlsx(file: UploadFile = File(...), dry_run: bool = Form(True), 
         p = db.query(Person).filter(func.lower(Person.email) == rec["email"]).first()
         new = p is None
         if new:
-            p = Person(email=rec["email"], name=rec["name"], intake=rec["intake"], kind=rec["kind"])
+            p = Person(email=rec["email"], name=rec["name"], intake=rec["intake"], kind=rec["kind"], active=False)
             db.add(p)
         old = (p.kind, p.intake)
         p.name, p.phone, p.gender = rec["name"], rec["phone"] or p.phone, rec["gender"] or p.gender
@@ -1508,7 +1528,8 @@ async def import_csv(file: UploadFile = File(...), db: Session = Depends(get_db)
             p.college = college
         p.intake = intake
         p.kind = kind
-        p.active = True
+        if created:
+            p.active = False
         if mno:
             p.member_no = mno
         elif not p.member_no:

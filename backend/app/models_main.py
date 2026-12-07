@@ -39,7 +39,7 @@ class Person(Base):
     belt_id: Mapped[int | None] = mapped_column(ForeignKey("belt_levels.id"))
     belt_date: Mapped[date | None] = mapped_column(Date)
     note: Mapped[str] = mapped_column(String(300), default="")
-    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

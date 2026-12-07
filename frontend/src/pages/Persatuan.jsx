@@ -50,7 +50,7 @@ export default function Persatuan() {
 }
 
 /* ---------- Ahli (admin) ---------- */
-const EMPTY = { name: "", email: "", phone: "", gender: "male", intake: "", kind: "SG", study_end: "", study_level: "", college: "", block: "", is_coach: false, belt_id: "", belt_date: "", note: "", active: true };
+const EMPTY = { name: "", email: "", phone: "", gender: "male", intake: "", kind: "SG", study_end: "", study_level: "", college: "", block: "", is_coach: false, belt_id: "", belt_date: "", note: "", active: false };
 
 function Ahli() {
   const toast = useToast();
