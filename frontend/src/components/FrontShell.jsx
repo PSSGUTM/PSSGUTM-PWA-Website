@@ -107,7 +107,7 @@ export default function FrontShell({ user, brand, onLogout, children, home = fal
           <b>{user.name}</b>
           <span>
             {me?.intake_label && <em>Sesi {me.intake}</em>}
-            <em className="ok">{me ? (me.active ? "Aktif" : "Tidak aktif") : "Aktif"}</em>
+            <em className="ok">{me ? (me.active ? "Ahli Aktif" : "Ahli Bersekutu") : "Ahli Aktif"}</em>
           </span>
         </div>
         <nav>

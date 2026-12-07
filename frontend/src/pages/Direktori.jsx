@@ -44,7 +44,12 @@ export function Direktori({ kind }) {
             <small>Sesi {p.intake}{p.college ? ` · ${p.college}` : ""}</small>
             {p.posts?.length > 0 && <small className="fr-posts">{p.posts.join(", ")}</small>}
           </div>
-          {p.is_coach && <em className="fr-tag">Jurulatih</em>}
+          <div style={{ display: "flex", gap: ".3rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <em className="fr-tag" style={p.active === false ? { opacity: 0.72 } : undefined}>
+              {p.active === false ? "Ahli Bersekutu" : "Ahli Aktif"}
+            </em>
+            {p.is_coach && <em className="fr-tag">Jurulatih</em>}
+          </div>
         </div>
       ))}
       {zoom && <ImageModal src={zoom.src} title={zoom.name} onClose={() => setZoom(null)} />}

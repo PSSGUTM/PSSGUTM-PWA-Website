@@ -1010,7 +1010,7 @@ def sync_person_to_roster(db: Session, p: Person, old_mno: str | None = None):
 
 
 @router.get("/people", dependencies=[Depends(need("can_members"))])
-def list_people(q: str = "", kind: str = "", due: bool = False, limit: int = 300, offset: int = 0,
+def list_people(q: str = "", kind: str = "", active: str = "", due: bool = False, limit: int = 300, offset: int = 0,
                 db: Session = Depends(get_db)):
     if db.query(Person).count() == 0:
         migrate_legacy_members(db)
@@ -1022,6 +1022,10 @@ def list_people(q: str = "", kind: str = "", due: bool = False, limit: int = 300
                        | func.lower(Person.member_no).like(like))
     if kind in ("SG", "SSG"):
         qs = qs.filter(Person.kind == kind)
+    if active == "true":
+        qs = qs.filter(Person.active.is_(True))
+    elif active == "false":
+        qs = qs.filter(Person.active.is_(False))
     total = qs.count()
     rows = qs.order_by(func.lower(Person.name)).offset(max(offset, 0)).limit(min(max(limit, 1), 500)).all()
     today = svc.today_my()
@@ -1039,9 +1043,25 @@ def search_people(q: str = "", user: models.User = Depends(get_current_user), db
     if len(q.strip()) < 2:
         return []
     like = f"%{q.strip().lower()}%"
-    rows = (db.query(Person).filter(Person.active.is_(True), func.lower(Person.name).like(like))
+    rows = (db.query(Person).filter(func.lower(Person.name).like(like))
             .order_by(func.lower(Person.name)).limit(20).all())
-    return [{"id": p.id, "name": p.name, "member_no": p.member_no, "kind": p.kind} for p in rows]
+    return [{"id": p.id, "name": p.name, "member_no": p.member_no, "kind": p.kind, "active": p.active} for p in rows]
+
+
+class ActiveIn(BaseModel):
+    active: bool
+
+
+@router.put("/people/{pid}/active", dependencies=[Depends(need("can_members"))])
+def set_person_active(pid: int, data: ActiveIn, db: Session = Depends(get_db)):
+    """Tetapkan status kategori ahli: Ahli Aktif (True) atau Ahli Bersekutu (False)."""
+    p = db.get(Person, pid)
+    if p is None:
+        raise HTTPException(404, "Tak jumpa")
+    p.active = data.active
+    sync_person_to_roster(db, p)
+    db.commit()
+    return {"ok": True, "active": p.active}
 
 
 @router.post("/people", dependencies=[Depends(need("can_members"))])
@@ -1770,6 +1790,48 @@ def _att(db, aid) -> Attendance:
     return a
 
 
+@router.get("/attendances/export-all/csv")
+def att_csv_all(user: models.User = Depends(need("can_attendance")), db: Session = Depends(get_db)):
+    """Muat turun CSV kehadiran keseluruhan tarikh latihan bagi ahli aktif yang pernah scan/diisi kehadiran."""
+    atts = db.query(Attendance).order_by(Attendance.on_date.asc(), Attendance.id.asc()).all()
+    recs = db.query(AttendRecord).all()
+    rec_set = {(r.person_id, r.attendance_id) for r in recs}
+    attended_pids = {r.person_id for r in recs}
+
+    date_counts: dict[date, int] = {}
+    for a in atts:
+        date_counts[a.on_date] = date_counts.get(a.on_date, 0) + 1
+
+    headers = ["Nama", "No. Ahli"]
+    for a in atts:
+        d_str = a.on_date.strftime("%d/%m/%Y")
+        headers.append(f"{d_str} ({a.title})" if date_counts[a.on_date] > 1 else d_str)
+
+    people = []
+    if attended_pids:
+        people = (
+            db.query(Person)
+            .filter(Person.active.is_(True), Person.id.in_(list(attended_pids)))
+            .order_by(func.lower(Person.name))
+            .all()
+        )
+
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(headers)
+    for p in people:
+        row = [p.name or "", p.member_no or ""]
+        for a in atts:
+            row.append("✓" if (p.id, a.id) in rec_set else "")
+        w.writerow(row)
+
+    return Response(
+        buf.getvalue().encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="kehadiran_keseluruhan.csv"'},
+    )
+
+
 @router.get("/attendances/{aid}")
 def att_detail(aid: int, user: models.User = Depends(need("can_attendance")), db: Session = Depends(get_db)):
     a = _att(db, aid)
@@ -1810,9 +1872,14 @@ class AddIn(BaseModel):
 @router.post("/attendances/{aid}/add")
 def att_add(aid: int, data: AddIn, user: models.User = Depends(need("can_attendance")), db: Session = Depends(get_db)):
     _att(db, aid)
-    if db.get(Person, data.person_id) is None:
+    p = db.get(Person, data.person_id)
+    if p is None:
         raise HTTPException(404, "Orang tak jumpa")
+    if not p.active:
+        p.active = True
+        sync_person_to_roster(db, p)
     if db.query(AttendRecord).filter_by(attendance_id=aid, person_id=data.person_id).first():
+        db.commit()
         return {"ok": True, "already": True}
     db.add(AttendRecord(attendance_id=aid, person_id=data.person_id, manual=True))
     db.commit()
@@ -1868,7 +1935,11 @@ def hadir(token: str, user: models.User = Depends(get_current_user), db: Session
     p = person_of(db, user)
     if p is None:
         raise HTTPException(400, "Emel anda tiada dalam senarai ahli/alumni. Hubungi BLG untuk direkodkan secara manual.")
+    if not p.active:
+        p.active = True
+        sync_person_to_roster(db, p)
     if db.query(AttendRecord).filter_by(attendance_id=a.id, person_id=p.id).first():
+        db.commit()
         return {"ok": True, "already": True, "title": a.title}
     db.add(AttendRecord(attendance_id=a.id, person_id=p.id))
     db.commit()
@@ -2059,7 +2130,7 @@ def my_attendance(user: models.User = Depends(get_current_user), db: Session = D
 def _dir_item(db, p: Person, with_posts: bool = True, avatar: str = "") -> dict:
     d = {"id": p.id, "name": p.name, "intake": p.intake,
          "intake_label": pp.session_label(p.intake) if pp.valid_session(p.intake) else "", "kind": p.kind,
-         "college": p.college if p.kind == "SG" else "", "is_coach": p.is_coach, "avatar": avatar}
+         "college": p.college if p.kind == "SG" else "", "is_coach": p.is_coach, "active": p.active, "avatar": avatar}
     if with_posts:
         d["posts"] = [x["title"] + (f" ({x['seki'] or x['biro']})" if (x["seki"] or x["biro"]) else "")
                       for x in _posts_out(db, p.id) if x["current"]]
@@ -2070,14 +2141,14 @@ def _dir_item(db, p: Person, with_posts: bool = True, avatar: str = "") -> dict:
 def directory(q: str = "", kind: str = "SG", session: str = "", limit: int = 200,
               user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Direktori ahli/alumni untuk semua ahli: nama, sesi, kolej, jawatan sahaja (tiada telefon/emel)."""
-    qs = db.query(Person).filter(Person.active.is_(True), Person.kind == ("SSG" if kind == "SSG" else "SG"))
+    qs = db.query(Person).filter(Person.kind == ("SSG" if kind == "SSG" else "SG"))
     if q.strip():
         qs = qs.filter(func.lower(Person.name).like(f"%{q.strip().lower()}%"))
     if session:
         qs = qs.filter(Person.intake == session)
     total = qs.count()
     rows = qs.order_by(func.lower(Person.name)).limit(min(max(limit, 1), 500)).all()
-    sessions = [s for (s,) in db.query(Person.intake).filter(Person.active.is_(True), Person.kind == ("SSG" if kind == "SSG" else "SG"))
+    sessions = [s for (s,) in db.query(Person.intake).filter(Person.kind == ("SSG" if kind == "SSG" else "SG"))
                 .distinct().all() if s and is_valid_sg_intake(s)]
     sessions.sort(key=lambda s: pp.session_year(s) if pp.valid_session(s) else 0, reverse=True)
     av_by_email, av_by_no = {}, {}

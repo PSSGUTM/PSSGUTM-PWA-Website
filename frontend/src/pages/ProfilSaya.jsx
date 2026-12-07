@@ -39,7 +39,7 @@ export function ProfilSaya({ user }) {
         <div>
           <b>{user.name}</b>
           <small>No. ahli {p?.member_no || user.member_no}</small>
-          <span>{p?.intake && <em>Sesi {p.intake}</em>}<em className="ok">{p?.active === false ? "Tidak aktif" : "Aktif"}</em>{p && <em>{p.kind === "SG" ? "Ahli" : "Alumni"}</em>}</span>
+          <span>{p?.intake && <em>Sesi {p.intake}</em>}<em className="ok">{p?.active === false ? "Ahli Bersekutu" : "Ahli Aktif"}</em>{p && <em>{p.kind === "SG" ? "Ahli" : "Alumni"}</em>}</span>
         </div>
         <Link to="/profil" className="btn ghost">Sunting</Link>
       </div>

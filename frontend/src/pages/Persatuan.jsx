@@ -56,18 +56,30 @@ function Ahli() {
   const toast = useToast();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
+  const [activeFilter, setActiveFilter] = useState("");
   const [res, setRes] = useState(null);
   const [belts] = useLoad("/persatuan/belts");
   const [edit, setEdit] = useState(null);
   const [reassign, setReassign] = useState(null);
-  const load = () => api.get(`/persatuan/people?q=${encodeURIComponent(q)}&kind=${kind}`).then(setRes).catch(fail);
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, kind]);
+  const load = () => api.get(`/persatuan/people?q=${encodeURIComponent(q)}&kind=${kind}&active=${activeFilter}`).then(setRes).catch(fail);
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [q, kind, activeFilter]);
+  const toggleActive = (p) => {
+    api.put(`/persatuan/people/${p.id}/active`, { active: !p.active })
+      .then(() => {
+        toast(!p.active ? `${p.name} ditetapkan sebagai Ahli Aktif ✅` : `${p.name} ditetapkan sebagai Ahli Bersekutu`);
+        load();
+      })
+      .catch(fail);
+  };
   return (
     <div>
       <div className="card">
         <input placeholder="Cari nama, emel atau no. ahli" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="seg" style={{ marginTop: 8 }}>
+        <div className="seg" style={{ marginTop: 8, flexWrap: "wrap" }}>
           {[["", "Semua"], ["SG", "Ahli (SG)"], ["SSG", "Alumni (SSG)"]].map(([k, l]) => <button key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)}>{l}</button>)}
+        </div>
+        <div className="seg" style={{ marginTop: 6, flexWrap: "wrap" }}>
+          {[["", "Semua Kategori"], ["true", "Ahli Aktif"], ["false", "Ahli Bersekutu"]].map(([k, l]) => <button key={k} className={activeFilter === k ? "on" : ""} onClick={() => setActiveFilter(k)}>{l}</button>)}
         </div>
         <p className="small muted">{res ? `${res.total} rekod, disusun A hingga Z` : "…"}</p>
         <button className="btn ghost" onClick={() => setEdit({ ...EMPTY })}>+ Tambah seorang</button>
@@ -75,10 +87,15 @@ function Ahli() {
       {res?.items.map((p) => (
         <div className="card" key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".6rem" }}>
           <div style={{ flex: "1 1 200px", minWidth: 0, cursor: "pointer" }} onClick={() => setEdit({ ...EMPTY, ...p, belt_id: p.belt_id || "", study_end: p.study_end || "", belt_date: p.belt_date || "" })}>
-            <b>{p.name}</b> {p.due && <span className="badge bad">Tamat pengajian</span>}<br />
+            <b>{p.name}</b>{" "}
+            <span className={`badge ${p.active ? "ok" : "warn"}`}>{p.active ? "Ahli Aktif" : "Ahli Bersekutu"}</span>{" "}
+            {p.due && <span className="badge bad">Tamat pengajian</span>}<br />
             <span className="small muted">{p.member_no} · {p.kind === "SG" ? `Ahli · ${p.belt || "tiada bengkung"}` : "Alumni"} · {p.email}</span>
           </div>
-          <div style={{ flexShrink: 0, display: "flex", gap: ".4rem" }}>
+          <div style={{ flexShrink: 0, display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
+            <button className="btn ghost small" onClick={() => toggleActive(p)}>
+              {p.active ? "Set Bersekutu" : "Set Aktif"}
+            </button>
             {p.kind === "SG" && p.email && !p.email.endsWith("@pssgutm.local") && (
               <button className="btn ghost small" onClick={() => setReassign(p)} title="Pindah akaun ke no ahli baharu">
                 🔄 Pindah No Ahli
@@ -224,7 +241,7 @@ function PersonForm({ init, belts, onClose, onSaved, onDeleted, onReassign }) {
         <label className="small">Tarikh naik bengkung<input type="date" value={f.belt_date} onChange={set("belt_date")} /></label>
       </>}
       <label className="check"><input type="checkbox" checked={f.is_coach} onChange={set("is_coach")} /> Jurulatih</label>
-      <label className="check"><input type="checkbox" checked={f.active} onChange={set("active")} /> Aktif</label>
+      <label className="check"><input type="checkbox" checked={f.active} onChange={set("active")} /> Ahli Aktif (jika tidak ditanda = Ahli Bersekutu)</label>
       <label className="small">Catatan<input value={f.note} onChange={set("note")} /></label>
       <div className="actions" style={{ display: "flex", gap: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
         <button className="btn">Simpan</button>
@@ -643,6 +660,15 @@ function Kehadiran() {
   const [rows, load] = useLoad("/persatuan/attendances");
   const [sel, setSel] = useState(null);
   const [f, setF] = useState({ title: "Latihan", on_date: new Date().toISOString().slice(0, 10) });
+  const downloadAllCsv = async () => {
+    try {
+      const u = await api.blobUrl("/persatuan/attendances/export-all/csv");
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = "kehadiran_keseluruhan.csv";
+      a.click();
+    } catch (err) { fail(err); }
+  };
   if (sel) return <KehadiranDetail id={sel} onBack={() => { setSel(null); load(); }} />;
   return (
     <div>
@@ -650,7 +676,10 @@ function Kehadiran() {
         <h3>Kehadiran baharu</h3>
         <label className="small">Tajuk<input required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
         <label className="small">Tarikh<input type="date" required value={f.on_date} onChange={(e) => setF({ ...f, on_date: e.target.value })} /></label>
-        <button className="btn">Jana QR kehadiran</button>
+        <div className="actions">
+          <button className="btn">Jana QR kehadiran</button>
+          <button type="button" className="btn ghost" onClick={downloadAllCsv}>📥 Muat turun CSV Keseluruhan</button>
+        </div>
       </form>
       {rows?.map((a) => (
         <div className="card" key={a.id} onClick={() => setSel(a.id)} style={{ cursor: "pointer" }}>
