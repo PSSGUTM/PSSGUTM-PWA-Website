@@ -560,6 +560,20 @@ def ensure_seed(db: Session) -> None:
     except Exception:
         db.rollback()
 
+    # 6. Pastikan checkpoint kolej selain KTF (KTHO, K9, K10) terbuka untuk lelaki & perempuan (Gender.any)
+    try:
+        if db.get(models.Setting, "checkpoint_gender_mix_v1") is None:
+            for code in ("KTHO", "K9", "K10"):
+                col = db.query(models.College).filter_by(code=code).first()
+                if col:
+                    pts = db.query(models.PickupPoint).filter_by(college_id=col.id).all()
+                    if len(pts) == 1 and pts[0].gender != models.Gender.any:
+                        pts[0].gender = models.Gender.any
+            db.add(models.Setting(key="checkpoint_gender_mix_v1", value="1"))
+            db.commit()
+    except Exception:
+        db.rollback()
+
     # 5. Penyelarasan penuh ahli & direktori berasaskan fail rasmi 203 ahli
     try:
         sync_canonical_roster_and_dedup(db)

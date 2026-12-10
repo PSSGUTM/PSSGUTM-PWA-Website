@@ -118,14 +118,16 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
             gender_changed_from = roster.gender
         roster.gender = gender
     col = None
-    if roster and roster.college_id:
-        col = db.get(models.College, roster.college_id)
-    elif data.college_code and data.college_code.strip():
+    if data.college_code and data.college_code.strip():
         col = db.query(models.College).filter_by(code=data.college_code.strip().upper()).first()
         if col is None:
             raise HTTPException(400, "Kolej tak dikenali")
     elif data.college_id:
         col = db.get(models.College, data.college_id)
+    elif roster and roster.college_id:
+        col = db.get(models.College, roster.college_id)
+    if roster is not None and col is not None and roster.college_id != col.id:
+        roster.college_id = col.id
     other = (data.college_other or "").strip() if col is None else ""
 
     # Sesi luar yang dibenarkan (atau prebet/driver) BOLEH daftar & masuk, tetapi tidak boleh menempah.
