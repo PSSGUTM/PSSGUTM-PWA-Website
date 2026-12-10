@@ -560,15 +560,14 @@ def ensure_seed(db: Session) -> None:
     except Exception:
         db.rollback()
 
-    # 6. Pastikan checkpoint kolej selain KTF (KTHO, K9, K10) terbuka untuk lelaki & perempuan (Gender.any)
+    # 6. Pastikan checkpoint KTHO terbuka untuk lelaki & perempuan (Gender.any); KTF & K9 kekal female, K10 kekal male
     try:
         if db.get(models.Setting, "checkpoint_gender_mix_v1") is None:
-            for code in ("KTHO", "K9", "K10"):
-                col = db.query(models.College).filter_by(code=code).first()
-                if col:
-                    pts = db.query(models.PickupPoint).filter_by(college_id=col.id).all()
-                    if len(pts) == 1 and pts[0].gender != models.Gender.any:
-                        pts[0].gender = models.Gender.any
+            col = db.query(models.College).filter_by(code="KTHO").first()
+            if col:
+                pts = db.query(models.PickupPoint).filter_by(college_id=col.id).all()
+                if len(pts) == 1 and pts[0].gender != models.Gender.any:
+                    pts[0].gender = models.Gender.any
             db.add(models.Setting(key="checkpoint_gender_mix_v1", value="1"))
             db.commit()
     except Exception:
