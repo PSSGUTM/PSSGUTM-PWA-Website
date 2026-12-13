@@ -77,8 +77,15 @@ for r in (auth.router, member.router, bookings.router, driver.router, admin.rout
 
 @app.get("/")
 @app.get("/health")
-def health():
-    return {"status": "ok", "app": "PSSGUTM API"}
+def health(db: Session = Depends(get_db)):
+    from sqlalchemy import text
+    db_ok = False
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        pass
+    return {"status": "ok", "app": "PSSGUTM API", "db": "ok" if db_ok else "error"}
 
 
 @app.get("/colleges")
