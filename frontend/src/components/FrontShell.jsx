@@ -71,7 +71,7 @@ export default function FrontShell({ user, brand, onLogout, children, home = fal
   useEffect(() => { api.get("/persatuan/me").then((m) => { setPerms(m.perms); setMe(m.person); }).catch(() => {}); }, []);
   const logo = brand?.has_logo ? brand.logo_url : "/icon-192.png";
   const manage = perms && (perms.admin || perms.attendance || perms.inventory || perms.merchandise || perms.members || perms.laman || perms.finance);
-  const links = fav.map((k) => DESTS.find((d) => d.key === k)).concat(DESTS.filter((d) => !fav.includes(d.key) && ["kewangan", "direktori", "alumni", "mtbiro", "panduan"].includes(d.key)));
+  const links = fav.map((k) => DESTS.find((d) => d.key === k)).concat(DESTS.filter((d) => !fav.includes(d.key) && ["simpanan", "kewangan", "direktori", "alumni", "mtbiro", "panduan"].includes(d.key)));
   const go = (to) => { setOpen(false); navigate(to); };
   return (
     <div className="app fr">
