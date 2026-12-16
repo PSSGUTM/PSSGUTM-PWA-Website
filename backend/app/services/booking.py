@@ -438,8 +438,10 @@ def activity_is_free(s: models.TrainingSession) -> bool:
 def activity_price(s: models.TrainingSession, vehicle_type: str = "car", vehicle: models.Vehicle | None = None) -> float:
     """Yuran seorang bagi aktiviti luar. Harga sekenderaan dibahagi kapasiti (persatuan tanggung kekurangan jika kereta tak penuh).
     Motosikal: harga motosikal (lalai RM3)."""
-    if s.car_price is None and s.motor_price is None:
-        return float(s.activity_fee or 0.0)  # kaedah lama: yuran tetap seorang
+    if s.car_price is None:
+        if vehicle_type == "motorcycle" and s.motor_price is not None:
+            return float(math.ceil(round(float(s.motor_price), 2)))
+        return float(s.activity_fee or 0.0)  # yuran tetap seorang
     if vehicle_type == "motorcycle":
         return float(math.ceil(round(float(s.motor_price if s.motor_price is not None
                                            else config.MOTOR_ACTIVITY_PRICE_DEFAULT), 2)))

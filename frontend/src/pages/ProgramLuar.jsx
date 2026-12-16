@@ -188,7 +188,7 @@ export default function ProgramLuar() {
           {prog.fee_by_assoc
             ? "🏛️ Yuran pengangkutan ditanggung persatuan"
             : prog.car_price != null
-              ? `💰 Kereta RM${Number(prog.car_price).toFixed(2)} sekenderaan (÷ kapasiti) · Motosikal RM${Number(prog.motor_price ?? 3).toFixed(2)}`
+              ? `💰 Anggaran RM${Math.ceil(Number(prog.car_price) / 4).toFixed(2)} seorang (Kereta RM${Number(prog.car_price).toFixed(2)} ÷ kapasiti)${prog.motor_price != null ? ` · Motosikal RM${Number(prog.motor_price).toFixed(2)}` : ""}`
               : prog.fee > 0
                 ? `💰 Yuran: RM${Number(prog.fee).toFixed(2)} seorang`
                 : "🆓 Percuma"}

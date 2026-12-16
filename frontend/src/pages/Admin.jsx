@@ -720,7 +720,7 @@ function Eligibility() {
 
 function Activities() {
   const [rows, load] = useLoad("/admin/activities");
-  const blank = { name: "", destination: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "3", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
+  const blank = { name: "", destination: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
   const [f, setF] = useState(blank);
   const [edit, setEdit] = useState(null);
   const [openManifest, setOpenManifest] = useState(null);
@@ -797,8 +797,11 @@ function Activities() {
   };
   const setFee = (a) => {
     const ask = (label, cur) => { const v = prompt(label, cur ?? ""); return v === null ? undefined : v.trim() === "" ? null : Number(v); };
-    const car = ask(`Harga SEKENDERAAN kereta untuk ${a.name} (RM; kosong = guna yuran tetap)`, a.car_price); if (car === undefined) return;
-    const motor = ask("Harga motosikal seorang (RM; lalai 3)", a.motor_price ?? 3); if (motor === undefined) return;
+    const car = ask(`Harga SEKENDERAAN kereta untuk ${a.name} (RM; kosong = guna yuran tetap seorang)`, a.car_price); if (car === undefined) return;
+    let motor = null;
+    if (car !== null) {
+      motor = ask("Harga motosikal seorang (RM; lalai 3)", a.motor_price ?? 3); if (motor === undefined) return;
+    }
     const km = ask("Jarak aktiviti (km; kosong = tak dihad)", a.km); if (km === undefined) return;
     const mmax = ask("Motosikal dibenarkan jika jarak tak melebihi (km; lalai 10)", a.motor_max_km ?? 10); if (mmax === undefined) return;
     const fee = ask("Yuran seorang (RM) — jika tidak guna harga sekenderaan (isi 0 jika percuma)", a.fee); if (fee === undefined) return;
