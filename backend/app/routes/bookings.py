@@ -57,8 +57,8 @@ def _bookings_out(db: Session, user: models.User, rows: list[models.Booking],
             "destination": getattr(s, "destination", "") or "",
             "past": b.training_date < svc.today_my(),
             "arrive_by": svc.arrive_by(s),
-            "closed": svc.member_closed(b.training_date),
-            "cutoff": svc.fmt12(svc._hm(config.CUTOFF_TIME)),
+            "closed": svc.member_closed(b.training_date, db, s.activity_group if s.one_off_date is not None else None),
+            "cutoff": svc.fmt12(svc._hm(svc.cutoff_str(db, s.activity_group if s.one_off_date is not None else None))),
             "pay_deadline": svc.pay_deadline(b.training_date).isoformat(),
         })
         g["trips"].append({"id": b.id, "direction": b.direction.value, "status": b.status.value,
@@ -417,6 +417,8 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
         "motor_price": go.motor_price,
         "fee_by_assoc": bool(go.fee_by_assoc),
         "has_qr": bool((qr_s := db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()) and qr_s.value),
+        "cutoff_time": svc.cutoff_str(db, key),
+        "auto_finalise_time": svc.auto_finalise_str(db, key),
         "event_status": ev.status.value if ev else "open",
         "can_book_pax": can_book_pax,
         "is_prebet": is_prebet,
@@ -454,6 +456,12 @@ def confirm_program(key: str, data: ProgramConfirmIn, user: models.User = Depend
     is_prebet = user.role == models.Role.driver or (user.role == models.Role.admin and has_veh)
     if is_prebet and not user.passenger_ok:
         raise HTTPException(403, "Prebet sahaja tidak menempah sebagai penumpang")
+    for s in legs:
+        if svc.member_closed(s.one_off_date, db, key):
+            raise HTTPException(400, f"Tempahan ditutup pada {svc.fmt12(svc._hm(svc.cutoff_str(db, key)))} hari aktiviti. Sila hubungi BKK.")
+        ev = svc.event_on(db, s.one_off_date, s.id)
+        if ev and ev.status == EventStatus.finalised:
+            raise HTTPException(400, "Senarai telah disahkan. Sila hubungi BKK jika ada perubahan.")
     if data.join and is_prebet:
         for s in legs:
             av = db.query(models.PrebetAvailability).filter_by(user_id=user.id, training_date=s.one_off_date, available=True).first()

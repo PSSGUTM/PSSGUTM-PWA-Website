@@ -38,13 +38,39 @@ def _hm(txt: str) -> time:
     return time(int(h), int(m))
 
 
-def cutoff_dt(d: date) -> datetime:
+def _setting_hm(db: Session | None, key: str) -> str | None:
+    if db is None:
+        return None
+    row = db.query(models.Setting).filter_by(key=key).first()
+    val = (row.value or "").strip() if row else ""
+    if val and len(val) == 5 and ":" in val:
+        return val
+    return None
+
+
+def cutoff_str(db: Session | None = None, activity_group: str | None = None) -> str:
+    if activity_group:
+        v = _setting_hm(db, f"activity_cutoff:{activity_group}")
+        if v:
+            return v
+    return _setting_hm(db, "training_cutoff_time") or config.CUTOFF_TIME
+
+
+def auto_finalise_str(db: Session | None = None, activity_group: str | None = None) -> str:
+    if activity_group:
+        v = _setting_hm(db, f"activity_finalise:{activity_group}")
+        if v:
+            return v
+    return _setting_hm(db, "training_auto_finalise_time") or config.AUTO_FINALISE_TIME
+
+
+def cutoff_dt(d: date, db: Session | None = None, activity_group: str | None = None) -> datetime:
     """Waktu tutup (lalai 5 petang) pada hari latihan: prebet sahkan & ahli pilih Pergi/Balik."""
-    return datetime.combine(d, _hm(config.CUTOFF_TIME))
+    return datetime.combine(d, _hm(cutoff_str(db, activity_group)))
 
 
-def member_closed(d: date) -> bool:
-    return config.ENFORCE_CUTOFF and now_my() >= cutoff_dt(d)
+def member_closed(d: date, db: Session | None = None, activity_group: str | None = None) -> bool:
+    return config.ENFORCE_CUTOFF and now_my() >= cutoff_dt(d, db, activity_group)
 
 
 def notify_gender_change(db: Session, user: models.User, old, new, actor=None, how: str = "") -> None:
@@ -105,8 +131,8 @@ def user_can_pay_any(db: Session, user: models.User) -> bool:
     return False
 
 
-def auto_finalise_dt(d: date) -> datetime:
-    return datetime.combine(d, _hm(config.AUTO_FINALISE_TIME))
+def auto_finalise_dt(d: date, db: Session | None = None, activity_group: str | None = None) -> datetime:
+    return datetime.combine(d, _hm(auto_finalise_str(db, activity_group)))
 
 
 def pay_deadline(d: date) -> datetime:
@@ -830,8 +856,9 @@ def set_availability(db: Session, user: models.User, d: date, available: bool, b
         if is_holiday(db, d):
             raise ValueError("Tarikh ini cuti, tiada pengangkutan")
         raise ValueError("Tiada latihan pada tarikh ini")
-    if not by_admin and member_closed(d):
-        raise ValueError(f"Pengesahan ditutup pada {fmt12(_hm(config.CUTOFF_TIME))} hari latihan. Sila hubungi BKK.")
+    act_g = next((s.activity_group for xd, s in prebet_dates(db) if xd == d and s.one_off_date is not None), None)
+    if not by_admin and member_closed(d, db, act_g):
+        raise ValueError(f"Pengesahan ditutup pada {fmt12(_hm(cutoff_str(db, act_g)))} hari latihan. Sila hubungi BKK.")
     if vehicle_id is not None:
         target_v = db.get(models.Vehicle, vehicle_id)
         if target_v is None or target_v.approval != models.ApprovalStatus.approved or not target_v.active:
@@ -1336,8 +1363,10 @@ def set_skip(db: Session, user: models.User, d: date, skip: bool) -> int:
         raise ValueError("Tiada latihan pada tarikh ini")
     if ev.status == EventStatus.cancelled:
         raise ValueError("Latihan ini dibatalkan")
-    if member_closed(d):
-        raise ValueError(f"Pilihan ditutup pada {fmt12(_hm(config.CUTOFF_TIME))} hari latihan. Sila hubungi BKK jika ada perubahan.")
+    sess_ev = db.get(models.TrainingSession, ev.session_id)
+    ag = sess_ev.activity_group if sess_ev and sess_ev.one_off_date is not None else None
+    if member_closed(d, db, ag):
+        raise ValueError(f"Pilihan ditutup pada {fmt12(_hm(cutoff_str(db, ag)))} hari latihan. Sila hubungi BKK jika ada perubahan.")
     if ev.status == EventStatus.finalised:
         raise ValueError("Senarai dah disahkan dan kereta dikunci. Sila hubungi BKK jika tak dapat hadir.")
     for b in rows:
@@ -1474,8 +1503,9 @@ def book_date(db: Session, user: models.User, d: date, session_id: int, going: b
             raise ValueError("Aktiviti luar ini hanya boleh ditempah melalui pautan khas daripada BKK.")
     if (going or returning) and s.one_off_date is None and is_holiday(db, d):
         raise ValueError(f"{fmt_date(d)} cuti ({holiday_note(db, d)}): tiada pengangkutan")
-    if not by_admin and member_closed(d):
-        raise ValueError(f"Pilihan ditutup pada {fmt12(_hm(config.CUTOFF_TIME))} hari latihan. Sila hubungi BKK jika ada perubahan.")
+    ag = s.activity_group if s.one_off_date is not None else None
+    if not by_admin and member_closed(d, db, ag):
+        raise ValueError(f"Pilihan ditutup pada {fmt12(_hm(cutoff_str(db, ag)))} hari latihan. Sila hubungi BKK jika ada perubahan.")
     if not by_admin and (going or returning) and arrears(db, user.id)["blocked"]:
         raise ValueError("Bayaran tertunggak lebih 6 bulan. Sila jelaskan dahulu di tab Bayaran sebelum menempah.")
     e = eligibility(db, user, activity=s.one_off_date is not None)
@@ -1923,8 +1953,9 @@ def auto_finalise(db: Session, now: datetime | None = None) -> int:
         if ev.auto_off:
             continue   # admin batalkan pengesahan: tunggu admin sahkan sendiri
         s = db.get(models.TrainingSession, ev.session_id)
+        ag = s.activity_group if s and s.one_off_date is not None else None
         start = datetime.combine(ev.training_date, s.start_time)
-        if not (auto_finalise_dt(ev.training_date) <= now < start):
+        if not (auto_finalise_dt(ev.training_date, db, ag) <= now < start):
             continue
         if ev.venue_id is None and s.one_off_date is None:
             for a in db.query(models.User).filter_by(role=models.Role.admin, active=True):
@@ -2697,7 +2728,7 @@ def next_training_date(db: Session) -> date:
 def default_rules(db: Session) -> list[str]:
     t = fee_tables(db)
     f, p = t["fees"], t["payouts"]
-    cut, auto = fmt12(_hm(config.CUTOFF_TIME)), fmt12(_hm(config.AUTO_FINALISE_TIME))
+    cut, auto = fmt12(_hm(cutoff_str(db))), fmt12(_hm(auto_finalise_str(db)))
     pay = fmt12(_hm(config.PAY_DEADLINE_TIME))
     mode = payout_mode(db)
     mode_txt = {"latihan": "selepas setiap latihan (sebelum tengah malam hari selepas latihan)",

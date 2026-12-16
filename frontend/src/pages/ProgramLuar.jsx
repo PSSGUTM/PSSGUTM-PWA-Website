@@ -181,6 +181,11 @@ export default function ProgramLuar() {
           📅 Pergi: <b>{fmtDate(prog.go_date)}</b> (pickup {prog.pickup_window})
           {prog.return_date !== prog.go_date ? <> · Balik: <b>{fmtDate(prog.return_date)}</b></> : null} (balik {prog.return_time})
         </p>
+        {prog.cutoff_time && (
+          <p className="small muted" style={{ margin: ".2rem 0" }}>
+            ⏰ Tutup tempahan: <b>{fmtTime(prog.cutoff_time)}</b> · Auto-sah senarai: <b>{fmtTime(prog.auto_finalise_time || "19:00")}</b> (hari aktiviti)
+          </p>
+        )}
         <p className="small" style={{ margin: ".2rem 0" }}>
           📍 Pergi: {prog.gather_place || "Pilih sendiri"} · Balik: {prog.return_same ? (prog.gather_place || "Sama") : (prog.return_place || "Pilih sendiri")}
         </p>

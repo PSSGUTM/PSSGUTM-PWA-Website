@@ -666,8 +666,16 @@ function Colleges() {
 
 function Sessions() {
   const [ss] = useLoad("/admin/sessions");
+  const [times, setTimes] = useState({ cutoff_time: "17:00", auto_finalise_time: "19:00" });
+  useEffect(() => {
+    api.get("/admin/settings/schedule-times").then((r) => setTimes(r)).catch(() => {});
+  }, []);
   const save = (s) => api.put(`/admin/sessions/${s.id}`, { start_time: s.start_time, end_time: s.end_time, pickup_start: s.pickup_start, pickup_end: s.pickup_end, active: s.active })
     .then(() => alert("Disimpan")).catch(fail);
+  const saveTimes = (e) => {
+    e.preventDefault();
+    api.put("/admin/settings/schedule-times", times).then((r) => { setTimes(r); alert("Had masa latihan rasmi disimpan ✅"); }).catch(fail);
+  };
   return (
     <section className="card">
       <h3>🕘 Masa</h3>
@@ -680,6 +688,20 @@ function Sessions() {
           <button className="btn ghost" onClick={() => save(ss[i])}>Simpan {s.name}</button>
         </div>
       ))}
+      <form onSubmit={saveTimes} style={{ borderTop: "1px solid var(--line)", marginTop: ".8rem", paddingTop: ".8rem" }}>
+        <b>⏰ Had Masa Latihan Rasmi (pada hari latihan)</b>
+        <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap", marginTop: ".4rem" }}>
+          <label className="small muted" style={{ flex: "1 1 150px" }}>
+            Tutup tempahan ahli &amp; prebet
+            <input type="time" required value={times.cutoff_time} onChange={(e) => setTimes({ ...times, cutoff_time: e.target.value })} />
+          </label>
+          <label className="small muted" style={{ flex: "1 1 150px" }}>
+            Automatik sahkan senarai
+            <input type="time" required value={times.auto_finalise_time} onChange={(e) => setTimes({ ...times, auto_finalise_time: e.target.value })} />
+          </label>
+        </div>
+        <button className="btn ghost" style={{ marginTop: ".4rem" }}>Simpan Had Masa</button>
+      </form>
     </section>
   );
 }
@@ -720,7 +742,7 @@ function Eligibility() {
 
 function Activities() {
   const [rows, load] = useLoad("/admin/activities");
-  const blank = { name: "", destination: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
+  const blank = { name: "", destination: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", cutoff_time: "17:00", auto_finalise_time: "19:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
   const [f, setF] = useState(blank);
   const [edit, setEdit] = useState(null);
   const [openManifest, setOpenManifest] = useState(null);
@@ -746,6 +768,8 @@ function Activities() {
         pickup_start: edit.pickup_start,
         pickup_end: edit.pickup_end,
         return_time: edit.return_time,
+        cutoff_time: edit.cutoff_time || null,
+        auto_finalise_time: edit.auto_finalise_time || null,
       });
       setEdit(null);
       load();
@@ -826,6 +850,7 @@ function Activities() {
                   {allCancelled && <span className="badge bad">Dibatalkan</span>}
                   {a.destination && <div className="small">🎯 Destinasi: <b>{a.destination}</b></div>}
                   <div className="small muted">Pergi {a.go_date} (pickup {a.pickup_start}–{a.pickup_end}) · Balik {a.return_date} dari {a.return_time}</div>
+                  <div className="small muted">⏰ Tutup tempahan {a.cutoff_time || "17:00"} · Auto-sah {a.auto_finalise_time || "19:00"}</div>
                   <div className="small">📍 Pergi: {a.gather_place || "ahli pilih"} · Balik: {a.return_same ? (a.gather_place || "sama") : (a.return_place || "ahli pilih")}</div>
                   <div className="small">💸 {a.fee_by_assoc
                     ? <>Ditanggung persatuan{a.assoc_owed ? ` · persatuan perlu serah RM${a.assoc_owed.toFixed(2)} kepada BKK` : " · jumlah dikira selepas senarai disahkan"} · {a.assoc_settled ? "✅ sudah diserah" : "belum diserah"}{" "}
@@ -900,6 +925,10 @@ function Activities() {
             <label className="small" style={{ flex: "1 1 110px" }}>Pickup hingga<input type="time" required value={edit.pickup_end} onChange={(e) => setEdit({ ...edit, pickup_end: e.target.value })} /></label>
             <label className="small" style={{ flex: "1 1 110px" }}>Balik bermula<input type="time" required value={edit.return_time} onChange={(e) => setEdit({ ...edit, return_time: e.target.value })} /></label>
           </div>
+          <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap" }}>
+            <label className="small" style={{ flex: "1 1 150px" }}>Tutup tempahan (hari aktiviti)<input type="time" required value={edit.cutoff_time || "17:00"} onChange={(e) => setEdit({ ...edit, cutoff_time: e.target.value })} /></label>
+            <label className="small" style={{ flex: "1 1 150px" }}>Automatik sahkan (hari aktiviti)<input type="time" required value={edit.auto_finalise_time || "19:00"} onChange={(e) => setEdit({ ...edit, auto_finalise_time: e.target.value })} /></label>
+          </div>
           <div className="actions" style={{ marginTop: ".6rem" }}>
             <button className="btn">Simpan Perubahan</button>
             <button type="button" className="btn ghost" onClick={() => setEdit(null)}>Batal</button>
@@ -921,7 +950,7 @@ function Activities() {
             {MODES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select></label>
         <label className="small"><input type="checkbox" checked={f.fee_by_assoc} onChange={(e) => setF({ ...f, fee_by_assoc: e.target.checked })} /> Persatuan tanggung yuran pengangkutan (ahli tak bayar)</label>
-        {[["pickup_start", "Pickup pergi dari"], ["pickup_end", "Pickup pergi hingga"], ["return_time", "Balik bermula"]].map(([k, label]) => (
+        {[["pickup_start", "Pickup pergi dari"], ["pickup_end", "Pickup pergi hingga"], ["return_time", "Balik bermula"], ["cutoff_time", "Tutup tempahan (hari aktiviti)"], ["auto_finalise_time", "Automatik sahkan senarai (hari aktiviti)"]].map(([k, label]) => (
           <label className="small muted" key={k}>{label}<input type="time" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} required /></label>
         ))}
         <label className="small muted">Jarak aktiviti (km)

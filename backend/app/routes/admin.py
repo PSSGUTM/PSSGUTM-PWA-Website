@@ -1184,6 +1184,24 @@ def admin_sessions(db: Session = Depends(get_db)):
             for s in db.query(models.TrainingSession).filter(models.TrainingSession.one_off_date.is_(None))]
 
 
+class ScheduleTimesIn(BaseModel):
+    cutoff_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    auto_finalise_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+@router.get("/settings/schedule-times")
+def get_schedule_times(db: Session = Depends(get_db)):
+    return {"cutoff_time": svc.cutoff_str(db), "auto_finalise_time": svc.auto_finalise_str(db)}
+
+
+@router.put("/settings/schedule-times")
+def set_schedule_times(data: ScheduleTimesIn, db: Session = Depends(get_db)):
+    _set_setting(db, "training_cutoff_time", data.cutoff_time)
+    _set_setting(db, "training_auto_finalise_time", data.auto_finalise_time)
+    db.commit()
+    return {"cutoff_time": svc.cutoff_str(db), "auto_finalise_time": svc.auto_finalise_str(db)}
+
+
 class ActivityIn(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     destination: str = Field(default="", max_length=120)
@@ -1202,6 +1220,23 @@ class ActivityIn(BaseModel):
     return_place: str = Field(default="", max_length=120)                              # tempat balik tetap (kosong = ahli pilih)
     return_same: bool = False                                                          # balik ke tempat pergi tetap
     fee_by_assoc: bool = False                                                         # persatuan tanggung yuran ahli
+    cutoff_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    auto_finalise_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def _set_setting(db: Session, key: str, value: str):
+    row = db.query(models.Setting).filter_by(key=key).first()
+    if row is None:
+        db.add(models.Setting(key=key, value=value))
+    else:
+        row.value = value
+
+
+def _save_activity_times(db: Session, group_key: str, cutoff_t: str | None, finalise_t: str | None):
+    if cutoff_t is not None:
+        _set_setting(db, f"activity_cutoff:{group_key}", cutoff_t)
+    if finalise_t is not None:
+        _set_setting(db, f"activity_finalise:{group_key}", finalise_t)
 
 
 def _activity_groups(db):
@@ -1236,6 +1271,8 @@ def _group_out(key, legs, db: Session | None = None):
             "return_place": go.return_place or "", "return_same": bool(go.return_same),
             "fee_by_assoc": bool(go.fee_by_assoc), "assoc_settled": bool(go.assoc_settled),
             "has_qr": bool(db and (qr_s := db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()) and qr_s.value),
+            "cutoff_time": svc.cutoff_str(db, key),
+            "auto_finalise_time": svc.auto_finalise_str(db, key),
             "events": events}
 
 
@@ -1281,6 +1318,7 @@ def add_activity(data: ActivityIn, db: Session = Depends(get_db)):
     else:
         leg(data.go_date, "pergi", "going", data.pickup_end, data.pickup_end)
         leg(ret, "balik", "returning", data.return_time, data.return_time)
+    _save_activity_times(db, group, data.cutoff_time, data.auto_finalise_time)
     db.commit()
     return _group_out(group, _activity_groups(db)[group], db)
 
@@ -1293,6 +1331,8 @@ class ActivityEditIn(BaseModel):
     pickup_start: time
     pickup_end: time
     return_time: time
+    cutoff_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    auto_finalise_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 @router.put("/activities/{key}")
@@ -1335,6 +1375,7 @@ def edit_activity(key: str, data: ActivityEditIn, db: Session = Depends(get_db))
             if data.go_date:
                 _move_date(s, data.go_date)
         s.destination = dest
+    _save_activity_times(db, key, data.cutoff_time, data.auto_finalise_time)
     db.commit()
     return _group_out(key, _activity_groups(db)[key], db)
 

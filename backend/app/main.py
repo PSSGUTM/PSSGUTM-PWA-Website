@@ -126,7 +126,7 @@ def rules(db: Session = Depends(get_db)):
     return {"fees": svc.fee_tables(db)["fees"], "checkpoints": pts, "venues": venues, "sessions": sessions,
             "activities": activities, "eligible_years": years,
             "eligible_labels": [svc.year_label(y) for y in years], "all_sessions": all_sessions,
-            "cutoff_time": config.CUTOFF_TIME, "auto_finalise_time": config.AUTO_FINALISE_TIME,
+            "cutoff_time": svc.cutoff_str(db), "auto_finalise_time": svc.auto_finalise_str(db),
             "pay_deadline_time": config.PAY_DEADLINE_TIME,
             "default_rules": svc.default_rules(db),
             "custom_rules": (db.get(models.Setting, "rules_text").value if db.get(models.Setting, "rules_text") else "")}
