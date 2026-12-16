@@ -324,6 +324,43 @@ def push_test(user: models.User = Depends(get_current_user), db: Session = Depen
 
 # ---- Program / Aktiviti Luar (diasingkan daripada latihan rasmi; akses melalui pautan khas) ----
 
+@router.get("/programs")
+def list_my_programs(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Senarai aktiviti luar yang ahli pernah buka melalui pautan khas."""
+    access_keys = {a.activity_group for a in db.query(models.ActivityAccess).filter_by(user_id=user.id).all()}
+    booked_sids = {b.session_id for b in db.query(models.Booking).filter_by(user_id=user.id).all()}
+    rows = db.query(models.TrainingSession).filter(models.TrainingSession.one_off_date.is_not(None)).all()
+    groups: dict[str, list] = {}
+    for s in rows:
+        k = s.activity_group or f"s{s.id}"
+        groups.setdefault(k, []).append(s)
+
+    today = svc.today_my()
+    out = []
+    for key, legs in groups.items():
+        if key not in access_keys and not any(s.id in booked_sids for s in legs):
+            continue
+        legs.sort(key=lambda x: x.one_off_date)
+        go = next((s for s in legs if s.trip_only in (None, "going")), legs[0])
+        ret = next((s for s in legs if s.trip_only in (None, "returning")), legs[-1])
+        if ret.one_off_date < today - timedelta(days=1):
+            continue
+        ev = svc.event_on(db, go.one_off_date)
+        out.append({
+            "id": key,
+            "name": go.name.removesuffix(" (pergi)"),
+            "destination": getattr(go, "destination", "") or "",
+            "go_date": go.one_off_date.isoformat(),
+            "return_date": ret.one_off_date.isoformat(),
+            "pickup_window": svc.pickup_window(go),
+            "return_time": svc.fmt12(ret.end_time),
+            "fee": float(go.activity_fee or 0.0),
+            "fee_by_assoc": bool(go.fee_by_assoc),
+            "status": ev.status.value if ev else "open",
+        })
+    return sorted(out, key=lambda x: x["go_date"])
+
+
 @router.get("/program/{key}")
 def get_program(key: str, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     legs = (db.query(models.TrainingSession)

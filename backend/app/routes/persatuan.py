@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, storage
 from ..database import get_db
-from ..models_main import (AssocCharge, AssocFee, AttendRecord, Attendance, BeltHistory, BeltLevel, Biro, Item, Loan, MerchandiseItem, Person, Post)
+from ..models_main import (AssocCharge, AssocFee, AttendRecord, Attendance, AttendanceFeedback, BeltHistory, BeltLevel, Biro, Item, Loan, MerchandiseItem, Person, Post)
 from ..security import get_current_user, require_admin
 from ..services import people as pp
 from ..services import booking as svc
@@ -929,10 +929,10 @@ def delete_belt(bid: int, db: Session = Depends(get_db)):
 
 class PersonIn(BaseModel):
     name: str = Field(min_length=2, max_length=120)
-    email: str = Field(min_length=5, max_length=120)
+    email: str = Field(default="", max_length=120)
     phone: str = ""
     gender: str | None = None
-    intake: str
+    intake: str = ""
     kind: str = "SG"
     member_no: str = ""
     study_end: date | None = None
@@ -943,21 +943,24 @@ class PersonIn(BaseModel):
     belt_id: int | None = None
     belt_date: date | None = None
     note: str = ""
-    active: bool = True
+    active: bool = False
 
 
 def _apply(db, p: Person, d: PersonIn, existing_sg: set[str]):
-    if not pp.valid_session(d.intake):
+    intake = (d.intake or "").strip() or pp.session_now(db, svc.today_my())
+    if not pp.valid_session(intake):
         raise HTTPException(400, "Sesi masuk tak sah (4 digit, cth 2425)")
     if d.kind not in ("SG", "SSG"):
         raise HTTPException(400, "Jenis mesti SG atau SSG")
-    if not pp.EMAIL_RE.match(d.email.strip()):
+    em = (d.email or "").strip().lower()
+    if em and not pp.EMAIL_RE.match(em):
         raise HTTPException(400, "Emel tak sah")
     if d.kind == "SG" and d.gender not in ("male", "female"):
         raise HTTPException(400, "Jantina diperlukan untuk ahli semasa")
     old_kind, old_intake = p.kind, p.intake
-    p.name = d.name.strip(); p.email = d.email.strip().lower(); p.phone = pp.clean_phone(d.phone)
-    p.gender = d.gender; p.intake = d.intake; p.kind = d.kind
+    p.name = d.name.strip()
+    p.phone = pp.clean_phone(d.phone)
+    p.gender = d.gender; p.intake = intake; p.kind = d.kind
     p.study_end = d.study_end if d.kind == "SG" else None
     p.study_level = d.study_level.strip(); p.college = d.college.strip().upper(); p.block = d.block.strip()
     p.is_coach = d.is_coach; p.note = d.note.strip(); p.active = d.active
@@ -1099,12 +1102,14 @@ def set_person_active(pid: int, data: ActiveIn, db: Session = Depends(get_db)):
 
 @router.post("/people", dependencies=[Depends(need("can_members"))])
 def create_person(data: PersonIn, db: Session = Depends(get_db)):
-    if db.query(Person).filter(func.lower(Person.email) == data.email.strip().lower()).first():
+    em = (data.email or "").strip().lower()
+    if em and db.query(Person).filter(func.lower(Person.email) == em).first():
         raise HTTPException(409, "Emel itu sudah ada dalam senarai")
     p = Person()
     db.add(p)
     sg = _sg_numbers(db)
     _apply(db, p, data, sg)
+    p.email = em or f"{(p.member_no or secrets.token_hex(4)).lower()}@pssgutm.local"
     db.flush()
     if p.belt_id:
         db.add(BeltHistory(person_id=p.id, belt_id=p.belt_id, on_date=p.belt_date))
@@ -1118,15 +1123,30 @@ def update_person(pid: int, data: PersonIn, db: Session = Depends(get_db)):
     p = db.get(Person, pid)
     if p is None:
         raise HTTPException(404, "Tak jumpa")
-    other = db.query(Person).filter(func.lower(Person.email) == data.email.strip().lower(), Person.id != pid).first()
-    if other:
-        raise HTTPException(409, "Emel itu dipakai rekod lain")
+    em = (data.email or "").strip().lower()
+    if em:
+        other = db.query(Person).filter(func.lower(Person.email) == em, Person.id != pid).first()
+        if other:
+            raise HTTPException(409, "Emel itu dipakai rekod lain")
     old_mno = p.member_no
     prev = (p.belt_id, p.belt_date)
     _apply(db, p, data, _sg_numbers(db))
+    if em:
+        p.email = em
     if p.belt_id and (p.belt_id, p.belt_date) != prev:
         db.add(BeltHistory(person_id=p.id, belt_id=p.belt_id, on_date=p.belt_date))
     sync_person_to_roster(db, p, old_mno=old_mno)
+    # Selaraskan maklumat asas ke akaun User jika ahli sudah daftar dalam app
+    u = db.query(models.User).filter(
+        or_(func.lower(models.User.email) == (p.email or "").lower(),
+            models.User.member_no == (p.member_no or "").upper())
+    ).first()
+    if u:
+        u.name = p.name or u.name
+        if p.phone:
+            u.phone = p.phone
+        if p.block:
+            u.block = p.block
     db.commit()
     return person_out(db, p)
 
@@ -1871,9 +1891,16 @@ def att_detail(aid: int, user: models.User = Depends(need("can_attendance")), db
     a = _att(db, aid)
     rows = (db.query(AttendRecord, Person).join(Person, Person.id == AttendRecord.person_id)
             .filter(AttendRecord.attendance_id == aid).order_by(func.lower(Person.name)).all())
+    fb_rows = (db.query(AttendanceFeedback, Person).join(Person, Person.id == AttendanceFeedback.person_id)
+               .filter(AttendanceFeedback.attendance_id == aid).order_by(AttendanceFeedback.id.desc()).all())
+    feedbacks = [{"id": f.id, "person_name": p.name, "member_no": p.member_no,
+                  "rating": f.rating, "comment": f.comment, "created_at": f.created_at.isoformat()}
+                 for f, p in fb_rows]
+    avg_rating = round(sum(f["rating"] for f in feedbacks) / len(feedbacks), 1) if feedbacks else None
     return {**_att_out(db, a), "records": [
         {"id": r.id, "person_id": p.id, "name": p.name, "member_no": p.member_no, "kind": p.kind,
-         "manual": r.manual, "at": r.at.isoformat()} for r, p in rows]}
+         "manual": r.manual, "at": r.at.isoformat()} for r, p in rows],
+        "feedbacks": feedbacks, "avg_rating": avg_rating}
 
 
 @router.get("/attendances/{aid}/qr")
@@ -1955,7 +1982,37 @@ def hadir_info(token: str, user: models.User = Depends(get_current_user), db: Se
     a = db.query(Attendance).filter_by(token=token).first()
     if a is None:
         raise HTTPException(404, "Kod kehadiran tak sah")
-    return {"title": a.title, "date": a.on_date.isoformat(), "open": a.open}
+    p = person_of(db, user)
+    already = bool(p and db.query(AttendRecord).filter_by(attendance_id=a.id, person_id=p.id).first())
+    fb = db.query(AttendanceFeedback).filter_by(attendance_id=a.id, person_id=p.id).first() if p else None
+    return {"title": a.title, "date": a.on_date.isoformat(), "open": a.open,
+            "already": already,
+            "my_feedback": {"rating": fb.rating, "comment": fb.comment} if fb else None}
+
+
+class HadirFeedbackIn(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    comment: str = Field(default="", max_length=500)
+
+
+@router.post("/hadir/{token}/feedback")
+def hadir_feedback(token: str, data: HadirFeedbackIn, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Ahli hantar maklum balas latihan selepas mengimbas QR kehadiran."""
+    a = db.query(Attendance).filter_by(token=token).first()
+    if a is None:
+        raise HTTPException(404, "Kod kehadiran tak sah")
+    p = person_of(db, user)
+    if p is None:
+        raise HTTPException(400, "Emel anda tiada dalam senarai ahli/alumni.")
+    fb = db.query(AttendanceFeedback).filter_by(attendance_id=a.id, person_id=p.id).first()
+    if fb is None:
+        fb = AttendanceFeedback(attendance_id=a.id, person_id=p.id, rating=data.rating, comment=data.comment.strip())
+        db.add(fb)
+    else:
+        fb.rating = data.rating
+        fb.comment = data.comment.strip()
+    db.commit()
+    return {"ok": True, "rating": fb.rating, "comment": fb.comment}
 
 
 @router.post("/hadir/{token}")

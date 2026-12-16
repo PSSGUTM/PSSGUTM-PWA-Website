@@ -3,7 +3,7 @@ import { Link, NavLink, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { imgUrl } from "../formapi.js";
 import { IconAdmin, IconBack, IconBell, IconBook, IconBox, IconBuilding, IconCar, IconChat, IconClock, IconCoin, IconGrad, IconHeart, IconHelp,
-  IconHome, IconLogout, IconMenu, IconPeople, IconPhone, IconQR, IconShop, IconStar, IconUser } from "./Icons.jsx";
+  IconHome, IconLogout, IconMenu, IconPeople, IconPhone, IconPin, IconQR, IconShop, IconStar, IconUser } from "./Icons.jsx";
 
 // Semua destinasi muka depan. Empat pertama (lalai) atau pilihan ahli jadi "ikon kegemaran" di atas.
 export const DESTS = [
@@ -12,6 +12,7 @@ export const DESTS = [
   { key: "qr", label: "Kod QR", to: "/kod-qr", Icon: IconQR },
   { key: "simpanan", label: "Simpanan Barang", to: "/simpanan", Icon: IconBox },
   { key: "kewangan", label: "Status Kewangan", to: "/kewangan", Icon: IconCoin },
+  { key: "aktivitiluar", label: "Aktiviti Luar", to: "/aktiviti-luar", Icon: IconPin },
   { key: "merchandise", label: "Merchandise BKU", to: "/merchandise", Icon: IconShop },
   { key: "notifikasi", label: "Notifikasi", to: "/notis", Icon: IconBell },
   { key: "direktori", label: "Direktori Ahli", to: "/direktori", Icon: IconPeople },
@@ -71,7 +72,7 @@ export default function FrontShell({ user, brand, onLogout, children, home = fal
   useEffect(() => { api.get("/persatuan/me").then((m) => { setPerms(m.perms); setMe(m.person); }).catch(() => {}); }, []);
   const logo = brand?.has_logo ? brand.logo_url : "/icon-192.png";
   const manage = perms && (perms.admin || perms.attendance || perms.inventory || perms.merchandise || perms.members || perms.laman || perms.finance);
-  const links = fav.map((k) => DESTS.find((d) => d.key === k)).concat(DESTS.filter((d) => !fav.includes(d.key) && ["simpanan", "kewangan", "direktori", "alumni", "mtbiro", "panduan"].includes(d.key)));
+  const links = fav.map((k) => DESTS.find((d) => d.key === k)).concat(DESTS.filter((d) => !fav.includes(d.key) && ["simpanan", "kewangan", "aktivitiluar", "direktori", "alumni", "mtbiro", "panduan"].includes(d.key)));
   const go = (to) => { setOpen(false); navigate(to); };
   return (
     <div className="app fr">

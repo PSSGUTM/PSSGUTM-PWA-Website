@@ -23,3 +23,4 @@ export const IconBack = () => <svg {...P}><path d="M15 5l-7 7 7 7" /></svg>;
 export const IconLogout = () => <svg {...P}><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9" /></svg>;
 export const IconStar = () => <svg {...P}><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z" /></svg>;
 export const IconShop = () => <svg {...P}><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0" /></svg>;
+export const IconPin = () => <svg {...P}><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z" /><circle cx="12" cy="11" r="2.2" /></svg>;

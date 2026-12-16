@@ -82,7 +82,7 @@ function Ahli() {
           {[["", "Semua Kategori"], ["true", "Ahli Aktif"], ["false", "Ahli Bersekutu"]].map(([k, l]) => <button key={k} className={activeFilter === k ? "on" : ""} onClick={() => setActiveFilter(k)}>{l}</button>)}
         </div>
         <p className="small muted">{res ? `${res.total} rekod, disusun A hingga Z` : "…"}</p>
-        <button className="btn ghost" onClick={() => setEdit({ ...EMPTY })}>+ Tambah seorang</button>
+        <button className="btn ghost" onClick={() => setEdit({ ...EMPTY })}>+ Tambah ahli baharu</button>
       </div>
       {res?.items.map((p) => (
         <div className="card" key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".6rem" }}>
@@ -222,13 +222,13 @@ function PersonForm({ init, belts, onClose, onSaved, onDeleted, onReassign }) {
       </div>
       <label className="small">No. ahli (cth SG2526001)<input value={f.member_no || ""} onChange={set("member_no")} placeholder="Kosongkan jika mahu sistem jana automatik" /></label>
       <label className="small">Nama penuh<input required value={f.name} onChange={set("name")} /></label>
-      <label className="small">Emel Google<input required type="email" value={f.email} onChange={set("email")} /></label>
+      <label className="small">Emel Google (pilihan)<input type="email" value={f.email?.endsWith("@pssgutm.local") ? "" : (f.email || "")} onChange={set("email")} placeholder="Kosongkan jika belum ada emel" /></label>
       <label className="small">No. telefon<input value={f.phone} onChange={set("phone")} /></label>
       <label className="small">Jantina
         <select value={f.gender || "male"} onChange={set("gender")}><option value="male">Lelaki</option><option value="female">Perempuan</option></select></label>
       <label className="small">Jenis
         <select value={f.kind} onChange={set("kind")}><option value="SG">Ahli semasa (SG)</option><option value="SSG">Alumni (SSG)</option></select></label>
-      <label className="small">Sesi masuk (4 digit, cth 2425)<input required pattern="\d{4}" value={f.intake} onChange={set("intake")} /></label>
+      <label className="small">Sesi masuk (4 digit, cth 2627 — kosong = sesi semasa)<input pattern="\d{4}" value={f.intake} onChange={set("intake")} /></label>
       {f.kind === "SG" && <>
         <label className="small">Tarikh tamat pengajian<input type="date" value={f.study_end} onChange={set("study_end")} /></label>
         <label className="small">Peringkat pengajian<input value={f.study_level} onChange={set("study_level")} /></label>
@@ -722,6 +722,22 @@ function KehadiranDetail({ id, onBack }) {
       <div className="card">
         <h3>Senarai hadir ({d.records.length})</h3>
         {d.records.map((r, i) => <div className="row small" key={r.id}><span>{i + 1}. {r.name} <span className="muted">{r.member_no}{r.manual ? " · manual" : ""}</span></span><button className="link" onClick={() => api.del(`/persatuan/attendances/${id}/records/${r.id}`).then(load).catch(fail)}>buang</button></div>)}
+      </div>
+      <div className="card">
+        <h3>⭐ Maklum Balas Latihan ({d.feedbacks?.length || 0}){d.avg_rating ? ` · Purata ${d.avg_rating}/5` : ""}</h3>
+        {(!d.feedbacks || d.feedbacks.length === 0) ? (
+          <p className="small muted">Belum ada maklum balas daripada ahli.</p>
+        ) : (
+          d.feedbacks.map((fb) => (
+            <div key={fb.id} style={{ padding: ".55rem 0", borderBottom: "1px solid var(--line)" }}>
+              <div className="row small">
+                <b>{fb.person_name} <span className="muted">({fb.member_no})</span></b>
+                <span>{"⭐".repeat(fb.rating)} ({fb.rating}/5)</span>
+              </div>
+              {fb.comment && <p className="small muted" style={{ margin: ".25rem 0 0", whiteSpace: "pre-wrap" }}>{fb.comment}</p>}
+            </div>
+          ))
+        )}
       </div>
     </div>
   );

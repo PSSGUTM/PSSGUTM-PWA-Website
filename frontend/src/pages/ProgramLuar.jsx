@@ -1,10 +1,61 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api, fmtDate, fmtTime } from "../api.js";
 import { useToast } from "../components/Toast.jsx";
 
 const DIR = { going: "Pergi", returning: "Balik" };
 const EVENT = { open: ["Senarai belum disahkan", "warn"], finalised: ["Senarai disahkan", "ok"], cancelled: ["Dibatalkan", "bad"] };
+
+export function ProgramLuarList() {
+  const [rows, setRows] = useState(null);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    api.get("/programs").then(setRows).catch((e) => setErr(e.message || "Gagal memuatkan"));
+  }, []);
+
+  if (err) return <div className="card"><p className="error">{err}</p></div>;
+  if (!rows) return <p className="muted">Memuatkan aktiviti luar…</p>;
+
+  return (
+    <div>
+      <div className="card" style={{ borderColor: "rgba(212,169,78,0.4)", background: "rgba(212,169,78,0.06)" }}>
+        <h3 style={{ margin: 0, color: "var(--accent, #d4a94e)" }}>📌 Pengangkutan Aktiviti / Program Luar</h3>
+        <p className="small muted" style={{ margin: ".35rem 0 0" }}>
+          Bahagian ini diasingkan daripada latihan rasmi. Program luar hanya muncul di sini selepas anda membuka pautan khas program yang dikongsi oleh BKK.
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <div className="card" style={{ textAlign: "center", padding: "1.6rem 1rem" }}>
+          <p className="muted small" style={{ margin: 0 }}>
+            Tiada aktiviti luar aktif buat masa ini. Jika ada program luar, sila buka pautan khas daripada BKK.
+          </p>
+        </div>
+      ) : (
+        rows.map((p) => {
+          const [evLbl, evCls] = EVENT[p.status] || [p.status, "muted"];
+          return (
+            <div className="card" key={p.id}>
+              <div className="row">
+                <b>{p.name}</b>
+                <span className={`badge ${evCls}`}>{evLbl}</span>
+              </div>
+              {p.destination && <div className="small" style={{ marginTop: ".2rem" }}>🎯 Destinasi: <b>{p.destination}</b></div>}
+              <div className="small muted" style={{ marginTop: ".15rem" }}>
+                📅 {fmtDate(p.go_date)}{p.return_date !== p.go_date ? ` – ${fmtDate(p.return_date)}` : ""} · Pickup {p.pickup_window}
+              </div>
+              <div style={{ marginTop: ".6rem" }}>
+                <Link to={`/program/${p.id}`} className="btn small" style={{ textDecoration: "none", display: "inline-block" }}>
+                  Buka / Urus Tempahan →
+                </Link>
+              </div>
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+}
 
 export default function ProgramLuar() {
   const { token } = useParams();

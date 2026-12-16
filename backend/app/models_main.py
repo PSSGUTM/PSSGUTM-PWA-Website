@@ -104,6 +104,19 @@ class AttendRecord(Base):
     at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
+class AttendanceFeedback(Base):
+    """Maklum balas latihan selepas ahli mengimbas QR kehadiran."""
+    __tablename__ = "attendance_feedbacks"
+    __table_args__ = (UniqueConstraint("attendance_id", "person_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    attendance_id: Mapped[int] = mapped_column(ForeignKey("attendances.id"), index=True)
+    person_id: Mapped[int] = mapped_column(ForeignKey("people.id"), index=True)
+    rating: Mapped[int] = mapped_column(Integer, default=5)
+    comment: Mapped[str] = mapped_column(String(500), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class Item(Base):
     """Barang inventori persatuan."""
     __tablename__ = "inv_items"
