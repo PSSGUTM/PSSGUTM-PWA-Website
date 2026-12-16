@@ -58,9 +58,28 @@ export default function Hadir() {
       </div>
 
       {(state === "ok" || state === "already") && (
-        <form className="card" onSubmit={sendFeedback}>
-          <h3 style={{ marginTop: 0 }}>⭐ Maklum Balas Latihan</h3>
-          <p className="small muted">Kongsi penilaian atau cadangan anda untuk latihan hari ini.</p>
+        <>
+          {info?.feedback_url && (
+            <div className="card" style={{ borderColor: "rgba(212,169,78,0.45)", background: "rgba(212,169,78,0.08)", textAlign: "center" }}>
+              <h3 style={{ marginTop: 0, color: "var(--accent, #d4a94e)" }}>📝 Maklum Balas Lanjutan (Pilihan)</h3>
+              <p className="small">
+                Terima kasih kerana hadir! Anda digalakkan mengisi borang maklum balas Google Form di bawah (pilihan):
+              </p>
+              <a
+                href={info.feedback_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn wide"
+                style={{ display: "inline-block", textDecoration: "none", marginTop: ".3rem" }}
+              >
+                📋 Isi Google Form Maklum Balas →
+              </a>
+            </div>
+          )}
+
+          <form className="card" onSubmit={sendFeedback}>
+          <h3 style={{ marginTop: 0 }}>⭐ Penilaian Ringkas Latihan (Pilihan)</h3>
+          <p className="small muted">Kongsi penilaian atau cadangan ringkas anda dalam app jika sudi (pilihan).</p>
           <div style={{ display: "flex", gap: ".4rem", justifyContent: "center", margin: ".5rem 0 .75rem" }}>
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -98,6 +117,7 @@ export default function Hadir() {
           </div>
           {fbSent && <p className="small okmsg" style={{ marginTop: ".4rem" }}>✓ Maklum balas anda telah direkodkan.</p>}
         </form>
+        </>
       )}
     </div>
   );

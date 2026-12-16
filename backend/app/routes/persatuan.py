@@ -1977,6 +1977,37 @@ def att_csv(aid: int, user: models.User = Depends(need("can_attendance")), db: S
                     headers={"Content-Disposition": 'attachment; filename="kehadiran.csv"'})
 
 
+DEFAULT_FEEDBACK_URL = "https://forms.gle/ALefvE7wdEhLWuBh6"
+
+
+def _feedback_url(db: Session) -> str:
+    row = db.query(models.Setting).filter_by(key="attendance_feedback_url").first()
+    return (row.value or "").strip() if (row and (row.value or "").strip()) else DEFAULT_FEEDBACK_URL
+
+
+class FeedbackUrlIn(BaseModel):
+    url: str = Field(default="", max_length=500)
+
+
+@router.get("/attendance-feedback-url")
+def get_feedback_url(user: models.User = Depends(need("can_attendance")), db: Session = Depends(get_db)):
+    return {"url": _feedback_url(db)}
+
+
+@router.put("/attendance-feedback-url")
+def set_feedback_url(data: FeedbackUrlIn, user: models.User = Depends(need("can_attendance")), db: Session = Depends(get_db)):
+    val = data.url.strip()
+    if val and not (val.startswith("https://") or val.startswith("http://")):
+        raise HTTPException(400, "Pautan mesti bermula dengan https:// atau http://")
+    row = db.query(models.Setting).filter_by(key="attendance_feedback_url").first()
+    if row is None:
+        db.add(models.Setting(key="attendance_feedback_url", value=val))
+    else:
+        row.value = val
+    db.commit()
+    return {"url": _feedback_url(db)}
+
+
 @router.get("/hadir/{token}")
 def hadir_info(token: str, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     a = db.query(Attendance).filter_by(token=token).first()
@@ -1987,6 +2018,7 @@ def hadir_info(token: str, user: models.User = Depends(get_current_user), db: Se
     fb = db.query(AttendanceFeedback).filter_by(attendance_id=a.id, person_id=p.id).first() if p else None
     return {"title": a.title, "date": a.on_date.isoformat(), "open": a.open,
             "already": already,
+            "feedback_url": _feedback_url(db),
             "my_feedback": {"rating": fb.rating, "comment": fb.comment} if fb else None}
 
 

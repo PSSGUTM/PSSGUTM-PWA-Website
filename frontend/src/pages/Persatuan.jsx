@@ -660,6 +660,17 @@ function Kehadiran() {
   const [rows, load] = useLoad("/persatuan/attendances");
   const [sel, setSel] = useState(null);
   const [f, setF] = useState({ title: "Latihan", on_date: new Date().toISOString().slice(0, 10) });
+  const [fbUrl, setFbUrl] = useState("");
+  useEffect(() => {
+    api.get("/persatuan/attendance-feedback-url").then((r) => setFbUrl(r.url || "")).catch(() => {});
+  }, []);
+  const saveFbUrl = (e) => {
+    e.preventDefault();
+    api.put("/persatuan/attendance-feedback-url", { url: fbUrl }).then((r) => {
+      setFbUrl(r.url || "");
+      toast("Pautan Google Form maklum balas disimpan ✅");
+    }).catch(fail);
+  };
   const downloadAllCsv = async () => {
     try {
       const u = await api.blobUrl("/persatuan/attendances/export-all/csv");
@@ -679,6 +690,16 @@ function Kehadiran() {
         <div className="actions">
           <button className="btn">Jana QR kehadiran</button>
           <button type="button" className="btn ghost" onClick={downloadAllCsv}>📥 Muat turun CSV Keseluruhan</button>
+        </div>
+      </form>
+      <form className="card" onSubmit={saveFbUrl}>
+        <h3>🔗 Pautan Google Form Maklum Balas</h3>
+        <p className="small muted">Dipaparkan kepada ahli selepas imbas QR kehadiran. Boleh diubah bila-bila masa.</p>
+        <label className="small">Pautan Borang
+          <input type="url" placeholder="https://forms.gle/..." value={fbUrl} onChange={(e) => setFbUrl(e.target.value)} />
+        </label>
+        <div className="actions">
+          <button className="btn small">Simpan Pautan</button>
         </div>
       </form>
       {rows?.map((a) => (
