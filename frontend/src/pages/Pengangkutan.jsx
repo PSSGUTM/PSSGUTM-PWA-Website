@@ -6,7 +6,7 @@ import { api, fmtDate } from "../api.js";
 export default function Pengangkutan({ user }) {
   const [days, setDays] = useState(null);
   useEffect(() => { api.get("/bookings").then(setDays).catch(() => setDays([])); }, []);
-  const next = (days || []).find((d) => !d.past);
+  const next = (days || []).find((d) => !d.past && !d.is_activity && d.event_status !== "cancelled");
   const st = !next ? null : next.event_status === "finalised" ? "Senarai disahkan" : "Senarai belum disahkan";
   const mine = next ? next.trips.filter((t) => t.status === "confirmed").length : 0;
 

@@ -849,6 +849,11 @@ def set_availability(db: Session, user: models.User, d: date, available: bool, b
         db.add(row)
     row.available, row.by_admin = available, by_admin
     row.vehicle_id = vehicle_id
+    if available:
+        for b in db.query(models.Booking).filter_by(user_id=user.id, training_date=d, status=BookingStatus.confirmed).all():
+            b.status, b.vehicle_id, b.seat = BookingStatus.skipped, None, None
+        db.flush()
+        _sync_payment(db, user, d)
     db.flush()
     resolve_warning(db, user.id, f"avail:{user.id}:{d.isoformat()}")
     if by_admin:
@@ -1189,9 +1194,29 @@ def assign_vehicles(db: Session, ev: models.TrainingEvent):
         cat = col.category if col and col.category in ("dekat", "jauh") else None
         return cat, (zone_of(col.code, cat) if col else None), (col.code if col else None)
 
+    veh_rows = _vehicles_for(db, d)
+    if not motor_allowed(sess):
+        veh_rows = [v for v in veh_rows if v.vehicle_type != VehicleType.motorcycle]
+    vehicles = []
+    driving_uids = set()
+    for v in veh_rows:
+        eff_drv = effective_driver(db, v, d)
+        if eff_drv is not None:
+            driving_uids.add(eff_drv.id)
+        eff_gender = eff_drv.gender.value if (eff_drv and eff_drv.gender in (Gender.male, Gender.female)) else v.driver_gender.value
+        zone, code = vehicle_zone(db, v, colleges, driver=eff_drv)
+        cat = vehicle_category(db, v, colleges, driver=eff_drv)
+        vehicles.append({"id": v.id, "type": v.vehicle_type.value, "driver_gender": eff_gender,
+                         "rows": parse_rows(v.seat_rows), "category": cat,
+                         "zone": zone, "college": code, "college_group": college_group(code) if code else None})
+
     members = []
     pinned_users = set()
     for uid in ordered:
+        if uid in driving_uids:
+            for b in by_user[uid]:
+                b.vehicle_id, b.seat = None, None
+            continue
         cat, zone, code = member_info(users[uid], next((b for b in by_user[uid] if b.direction == Direction.going), by_user[uid][0]))
         is_pinned = any(getattr(b, "pinned", False) for b in by_user[uid])
         if is_pinned:
@@ -1202,18 +1227,6 @@ def assign_vehicles(db: Session, ev: models.TrainingEvent):
             "dirs": {b.direction.value for b in by_user[uid]},
             "current_vehicle_id": by_user[uid][0].vehicle_id,
             "category": cat, "zone": zone, "college": code, "college_group": college_group(code) if code else None})
-    veh_rows = _vehicles_for(db, d)
-    if not motor_allowed(sess):
-        veh_rows = [v for v in veh_rows if v.vehicle_type != VehicleType.motorcycle]
-    vehicles = []
-    for v in veh_rows:
-        eff_drv = effective_driver(db, v, d)
-        eff_gender = eff_drv.gender.value if (eff_drv and eff_drv.gender in (Gender.male, Gender.female)) else v.driver_gender.value
-        zone, code = vehicle_zone(db, v, colleges, driver=eff_drv)
-        cat = vehicle_category(db, v, colleges, driver=eff_drv)
-        vehicles.append({"id": v.id, "type": v.vehicle_type.value, "driver_gender": eff_gender,
-                         "rows": parse_rows(v.seat_rows), "category": cat,
-                         "zone": zone, "college": code, "college_group": college_group(code) if code else None})
     finalised = ev.status == EventStatus.finalised
     # Jika ada ahli yang kenderaannya ditetapkan manual (pinned), kekalkan mereka walaupun status 'open'
     has_pinned = bool(pinned_users)
@@ -1314,7 +1327,9 @@ def _car_text(db, v: models.Vehicle | None) -> str:
 def set_skip(db: Session, user: models.User, d: date, skip: bool) -> int:
     if d < today_my():
         raise ValueError("Tarikh dah lepas")
-    ev = event_on(db, d)
+    frm, to = (BookingStatus.confirmed, BookingStatus.skipped) if skip else (BookingStatus.skipped, BookingStatus.confirmed)
+    rows = db.query(models.Booking).filter_by(user_id=user.id, training_date=d, status=frm).all()
+    ev = event_on(db, d, rows[0].session_id if rows else None)
     if ev is None:
         raise ValueError("Tiada latihan pada tarikh ini")
     if ev.status == EventStatus.cancelled:
@@ -1323,13 +1338,13 @@ def set_skip(db: Session, user: models.User, d: date, skip: bool) -> int:
         raise ValueError(f"Pilihan ditutup pada {fmt12(_hm(config.CUTOFF_TIME))} hari latihan. Sila hubungi BKK jika ada perubahan.")
     if ev.status == EventStatus.finalised:
         raise ValueError("Senarai dah disahkan dan kereta dikunci. Sila hubungi BKK jika tak dapat hadir.")
-    frm, to = (BookingStatus.confirmed, BookingStatus.skipped) if skip else (BookingStatus.skipped, BookingStatus.confirmed)
-    rows = db.query(models.Booking).filter_by(user_id=user.id, training_date=d, status=frm).all()
     for b in rows:
         b.status = to
         if skip:
             b.vehicle_id = None
+            b.seat = None
     db.flush()
+    _sync_payment(db, user, d)
     apply_venue(db, ev)
     db.commit()
     return len(rows)

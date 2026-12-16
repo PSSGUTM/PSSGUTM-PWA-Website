@@ -110,11 +110,23 @@ def skip(data: SkipIn, user: models.User = Depends(get_current_user), db: Sessio
 def my_payments(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = (db.query(models.Payment).filter_by(user_id=user.id)
             .order_by(models.Payment.training_date.desc()).limit(30).all())
-    return [{"id": p.id, "training_date": p.training_date.isoformat(), "amount": p.amount,
-             "due": svc.payment_due(p), "status": p.status.value, "has_receipt": bool(p.receipt_path),
-             "deadline": svc.pay_deadline(p.training_date).isoformat(),
-             "overdue": svc.now_my() >= svc.pay_deadline(p.training_date),
-             "can_pay": svc.can_pay(db, p)} for p in rows]
+    out = []
+    for p in rows:
+        act = svc.activity_session_on(db, user.id, p.training_date)
+        akey = act.activity_group if act else None
+        qr_set = db.query(models.Setting).filter_by(key=f"activity_qr:{akey}").first() if akey else None
+        out.append({
+            "id": p.id, "training_date": p.training_date.isoformat(), "amount": p.amount,
+            "due": svc.payment_due(p), "status": p.status.value, "has_receipt": bool(p.receipt_path),
+            "deadline": svc.pay_deadline(p.training_date).isoformat(),
+            "overdue": svc.now_my() >= svc.pay_deadline(p.training_date),
+            "can_pay": svc.can_pay(db, p),
+            "is_activity": bool(act),
+            "activity_key": akey,
+            "activity_name": act.name.removesuffix(" (pergi)") if act else None,
+            "has_activity_qr": bool(qr_set and qr_set.value),
+        })
+    return out
 
 
 @router.get("/payments/summary")
@@ -404,12 +416,24 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
         "car_price": go.car_price,
         "motor_price": go.motor_price,
         "fee_by_assoc": bool(go.fee_by_assoc),
+        "has_qr": bool((qr_s := db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()) and qr_s.value),
         "event_status": ev.status.value if ev else "open",
         "can_book_pax": can_book_pax,
         "is_prebet": is_prebet,
         "days": days,
         "prebet_days": prebet_days,
     }
+
+
+@router.get("/program/{key}/qr")
+def program_qr(key: str, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    s = db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()
+    if not s or not s.value:
+        raise HTTPException(404, "QR bayaran aktiviti luar belum dimuat naik")
+    path = storage.local_path(s.value)
+    if path is None:
+        raise HTTPException(404, "Fail QR tiada")
+    return FileResponse(path)
 
 
 class ProgramConfirmIn(BaseModel):
@@ -430,6 +454,11 @@ def confirm_program(key: str, data: ProgramConfirmIn, user: models.User = Depend
     is_prebet = user.role == models.Role.driver or (user.role == models.Role.admin and has_veh)
     if is_prebet and not user.passenger_ok:
         raise HTTPException(403, "Prebet sahaja tidak menempah sebagai penumpang")
+    if data.join and is_prebet:
+        for s in legs:
+            av = db.query(models.PrebetAvailability).filter_by(user_id=user.id, training_date=s.one_off_date, available=True).first()
+            if av is not None:
+                raise HTTPException(400, "Anda sudah sahkan sebagai prebet pada tarikh ini. Tukar status prebet dahulu jika ingin jadi penumpang.")
 
     target_status = BookingStatus.confirmed if data.join else BookingStatus.skipped
     for s in legs:
@@ -457,5 +486,8 @@ def confirm_program(key: str, data: ProgramConfirmIn, user: models.User = Depend
     db.flush()
     for s in legs:
         svc._sync_payment(db, user, s.one_off_date)
+        ev = svc.event_on(db, s.one_off_date, s.id)
+        if ev and ev.status != EventStatus.cancelled:
+            svc.assign_vehicles(db, ev)
     db.commit()
     return get_program(key, user, db)

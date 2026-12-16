@@ -1235,6 +1235,7 @@ def _group_out(key, legs, db: Session | None = None):
             "pickup_mode": go.pickup_mode or "kedua", "gather_place": go.gather_place or "",
             "return_place": go.return_place or "", "return_same": bool(go.return_same),
             "fee_by_assoc": bool(go.fee_by_assoc), "assoc_settled": bool(go.assoc_settled),
+            "has_qr": bool(db and (qr_s := db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()) and qr_s.value),
             "events": events}
 
 
@@ -1363,6 +1364,47 @@ def reactivate_activity(key: str, db: Session = Depends(get_db)):
         if ev and ev.status == EventStatus.cancelled:
             svc.reactivate_event(db, ev)
     db.commit()
+    return _group_out(key, _activity_groups(db)[key], db)
+
+
+@router.post("/activities/{key}/qr")
+async def upload_activity_qr(key: str, file: UploadFile = File(...), db: Session = Depends(get_db)):
+    if key not in _activity_groups(db):
+        raise HTTPException(404, "Aktiviti tak jumpa")
+    name = await save_upload(file, "actqr_", images_only=True)
+    skey = f"activity_qr:{key}"
+    row = db.query(models.Setting).filter_by(key=skey).first()
+    old = row.value if row else None
+    if row is None:
+        db.add(models.Setting(key=skey, value=name))
+    else:
+        row.value = name
+    db.commit()
+    if old:
+        storage.delete(old)
+    return _group_out(key, _activity_groups(db)[key], db)
+
+
+@router.get("/activities/{key}/qr")
+def get_activity_qr(key: str, db: Session = Depends(get_db)):
+    row = db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()
+    if not row or not row.value:
+        raise HTTPException(404, "Tiada QR")
+    path = storage.local_path(row.value)
+    if path is None:
+        raise HTTPException(404, "Fail QR tiada")
+    return FileResponse(path)
+
+
+@router.delete("/activities/{key}/qr")
+def delete_activity_qr(key: str, db: Session = Depends(get_db)):
+    if key not in _activity_groups(db):
+        raise HTTPException(404, "Aktiviti tak jumpa")
+    row = db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()
+    if row and row.value:
+        storage.delete(row.value)
+        row.value = ""
+        db.commit()
     return _group_out(key, _activity_groups(db)[key], db)
 
 

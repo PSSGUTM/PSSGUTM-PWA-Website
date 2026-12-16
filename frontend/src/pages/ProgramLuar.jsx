@@ -5,6 +5,7 @@ import { useToast } from "../components/Toast.jsx";
 
 const DIR = { going: "Pergi", returning: "Balik" };
 const EVENT = { open: ["Senarai belum disahkan", "warn"], finalised: ["Senarai disahkan", "ok"], cancelled: ["Dibatalkan", "bad"] };
+const PAY = { unpaid: "Belum bayar", pending: "Menunggu pengesahan", paid: "Dah bayar ✅", rejected: "Resit ditolak", void: "Tiada bayaran" };
 
 export function ProgramLuarList() {
   const [rows, setRows] = useState(null);
@@ -61,12 +62,18 @@ export default function ProgramLuar() {
   const { token } = useParams();
   const toast = useToast();
   const [prog, setProg] = useState(null);
+  const [qr, setQr] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = () => {
     api.get(`/program/${token}`)
-      .then((d) => { setProg(d); setErr(""); })
+      .then((d) => {
+        setProg(d);
+        setErr("");
+        if (d.has_qr) api.blobUrl(`/program/${token}/qr`).then(setQr).catch(() => setQr(null));
+        else setQr(null);
+      })
       .catch((e) => setErr(e.message || "Program tidak dijumpai"));
   };
 
@@ -87,16 +94,19 @@ export default function ProgramLuar() {
     }
   };
 
-  const toggleBooking = async (day, skip) => {
-    const dest = prog?.destination || prog?.name || "aktiviti ini";
-    if (skip && !confirm(`Adakah anda pasti tidak memerlukan pengangkutan ke ${dest}?`)) return;
+  const toggleBooking = (_day, skip) => confirmTransport(!skip);
+
+  const uploadReceipt = async (paymentId, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
     setBusy(true);
     try {
-      await api.post("/bookings/skip", { training_date: day.training_date, skip });
-      toast(skip ? "Tempahan dibatalkan" : "Tempahan diaktifkan ✅");
+      await api.upload(`/payments/${paymentId}/receipt`, file);
+      toast("Resit dimuat naik ✅");
       load();
-    } catch (e) {
-      toast(e.message);
+    } catch (e2) {
+      toast(e2.message);
     } finally {
       setBusy(false);
     }
@@ -234,19 +244,45 @@ export default function ProgramLuar() {
                     </div>
                   )}
                   {d.payment && d.payment.due > 0 && !skippedAll && (
-                    <p className="small" style={{ marginTop: ".4rem" }}>
-                      💳 Yuran: <b>RM{Number(d.payment.due).toFixed(2)}</b> ({d.payment.status}) — bayar di tab <b>Bayaran</b> jika belum.
-                    </p>
+                    <div className="note small" style={{ marginTop: ".5rem" }}>
+                      <div>
+                        💳 Yuran: <b>RM{Number(d.payment.due).toFixed(2)}</b> · <b>{PAY[d.payment.status] || d.payment.status}</b>
+                      </div>
+                      {!d.payment.can_pay && d.payment.status === "unpaid" && (
+                        <div className="muted" style={{ marginTop: ".2rem" }}>Bayaran &amp; QR akan dibuka selepas senarai disahkan oleh BKK.</div>
+                      )}
+                      {d.payment.can_pay && !prog.fee_by_assoc && (
+                        <>
+                          {qr ? (
+                            <div className="imgframe" style={{ marginTop: ".4rem" }}><img className="qrimg" src={qr} alt="QR bayaran aktiviti luar" /></div>
+                          ) : (
+                            <div className="muted" style={{ marginTop: ".2rem" }}>QR bayaran aktiviti luar belum dimuat naik oleh BKK.</div>
+                          )}
+                          <label className="btn small" style={{ display: "inline-block", marginTop: ".4rem", cursor: "pointer" }}>
+                            📤 Upload Resit Bayaran
+                            <input type="file" accept="image/*,application/pdf" hidden disabled={busy} onChange={(e) => uploadReceipt(d.payment.id, e)} />
+                          </label>
+                        </>
+                      )}
+                    </div>
                   )}
                   {d.event_status === "open" && !d.closed && (
                     <div className="actions" style={{ marginTop: ".5rem" }}>
                       <button
                         type="button"
                         className={`btn small ${skippedAll ? "" : "ghost"}`}
-                        disabled={busy}
-                        onClick={() => toggleBooking(d, !skippedAll)}
+                        disabled={busy || !skippedAll}
+                        onClick={() => toggleBooking(d, false)}
                       >
-                        {skippedAll ? "✅ Sahkan Naik Prebet" : "❌ Tak Ikut / Tidak Perlu"}
+                        ✅ Ya, Sahkan Naik Prebet
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn small ${skippedAll ? "ghost" : ""}`}
+                        disabled={busy || skippedAll}
+                        onClick={() => toggleBooking(d, true)}
+                      >
+                        ❌ Tidak Perlu Pengangkutan
                       </button>
                     </div>
                   )}

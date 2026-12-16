@@ -755,6 +755,13 @@ function Activities() {
   const del = (a) => confirm(`Padam ${a.name}?`) && api.del(`/admin/activities/${a.id}`).then(load).catch(fail);
   const cancelAct = (a) => confirm(`Batalkan program ${a.name}? Semua ahli akan dimaklumkan.`) && api.post(`/admin/activities/${a.id}/cancel`).then(load).catch(fail);
   const reactivateAct = (a) => api.post(`/admin/activities/${a.id}/reactivate`).then(load).catch(fail);
+  const uploadQr = (a, e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    api.upload(`/admin/activities/${a.id}/qr`, file).then(() => { toast("QR bayaran aktiviti luar disimpan ✅"); load(); }).catch(fail);
+  };
+  const delQr = (a) => confirm(`Padam QR bayaran untuk ${a.name}?`) && api.del(`/admin/activities/${a.id}/qr`).then(() => { toast("QR dipadam"); load(); }).catch(fail);
 
   const copyLink = (a) => {
     const url = `${window.location.origin}${a.link_path || `/program/${a.id}`}`;
@@ -829,6 +836,15 @@ function Activities() {
                   <button className="btn ghost small" onClick={() => setPickup(a)}>Tempat</button>
                   <button className="btn ghost small" onClick={() => setFee(a)}>Yuran</button>
                   <button className="btn ghost small" onClick={() => toggleAssoc(a)}>{a.fee_by_assoc ? "Ahli bayar" : "Persatuan tanggung"}</button>
+                  {!a.fee_by_assoc && (
+                    <label className="btn ghost small" style={{ cursor: "pointer" }}>
+                      {a.has_qr ? "🖼️ Tukar QR" : "📤 QR Bayaran"}
+                      <input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => uploadQr(a, e)} />
+                    </label>
+                  )}
+                  {!a.fee_by_assoc && a.has_qr && (
+                    <button className="btn ghost small" onClick={() => delQr(a)}>Padam QR</button>
+                  )}
                   {allCancelled ? (
                     <button className="btn ghost small" onClick={() => reactivateAct(a)}>Teruskan Semula</button>
                   ) : (

@@ -32,6 +32,15 @@ function PayInfo({ info }) {
   );
 }
 
+function ActivityQr({ activityKey }) {
+  const [qr, setQr] = useState(null);
+  useEffect(() => {
+    if (activityKey) api.blobUrl(`/program/${activityKey}/qr`).then(setQr).catch(() => setQr(null));
+  }, [activityKey]);
+  if (!qr) return null;
+  return <div className="imgframe" style={{ marginTop: ".5rem" }}><img className="qrimg" src={qr} alt="QR aktiviti luar" /></div>;
+}
+
 export default function Bayaran() {
   const toast = useToast();
   const [sum, setSum] = useState(null);
@@ -54,6 +63,30 @@ export default function Bayaran() {
     catch (e2) { toast(e2.message, "bad"); } finally { setBusy(0); }
   }
 
+  const visible = (rows || []).filter((p) => p.status !== "void");
+  const regular = visible.filter((p) => !p.is_activity);
+  const external = visible.filter((p) => p.is_activity);
+
+  const renderCard = (p) => (
+    <div className="card" key={p.id}>
+      <div className="row">
+        <b>{p.is_activity ? `📌 ${p.activity_name || "Aktiviti Luar"} · ${fmtDate(p.training_date)}` : fmtDate(p.training_date)}</b>
+        <span>RM{p.due.toFixed(2)}</span>
+      </div>
+      <div className="row">
+        <span className={`badge ${PAY[p.status][1]}`}>{PAY[p.status][0]}</span>
+        {p.can_pay && <button className="btn" disabled={busy === p.id} onClick={() => pick(p)}>📤 Upload resit</button>}
+      </div>
+      {p.is_activity && p.can_pay && (
+        p.has_activity_qr
+          ? <ActivityQr activityKey={p.activity_key} />
+          : <p className="small muted" style={{ marginTop: ".35rem" }}>QR bayaran aktiviti luar belum dimuat naik oleh BKK.</p>
+      )}
+      {p.can_pay && <p className={`small ${p.overdue ? "error" : "muted"}`}>{p.overdue ? "Lewat: tunggakan. " : ""}Bayar sebelum {new Date(p.deadline).toLocaleString("ms-MY", { weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" })}</p>}
+      {p.status === "unpaid" && !p.can_pay && <p className="small muted">Dibuka selepas senarai disahkan.</p>}
+    </div>
+  );
+
   return (
     <>
       <h2>Bayaran</h2>
@@ -72,19 +105,15 @@ export default function Bayaran() {
       {sum && sum.total > 0 && !sum.blocked && <p className="small muted">Anda masih boleh menempah, tetapi sila jelaskan segera. Tempahan baru disekat jika bayaran tertua melebihi 6 bulan.</p>}
       {sum && <PayInfo info={sum.info} />}
       <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden onChange={onFile} />
-      <h3 style={{ marginTop: 16 }}>Senarai bayaran</h3>
-      {rows && rows.length === 0 && <p className="muted small">Belum ada bayaran.</p>}
-      {(rows || []).filter((p) => p.status !== "void").map((p) => (
-        <div className="card" key={p.id}>
-          <div className="row"><b>{fmtDate(p.training_date)}</b><span>RM{p.due.toFixed(2)}</span></div>
-          <div className="row">
-            <span className={`badge ${PAY[p.status][1]}`}>{PAY[p.status][0]}</span>
-            {p.can_pay && <button className="btn" disabled={busy === p.id} onClick={() => pick(p)}>📤 Upload resit</button>}
-          </div>
-          {p.can_pay && <p className={`small ${p.overdue ? "error" : "muted"}`}>{p.overdue ? "Lewat: tunggakan. " : ""}Bayar sebelum {new Date(p.deadline).toLocaleString("ms-MY", { weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" })}</p>}
-          {p.status === "unpaid" && !p.can_pay && <p className="small muted">Dibuka selepas senarai disahkan.</p>}
-        </div>
-      ))}
+      <h3 style={{ marginTop: 16 }}>Senarai bayaran latihan rasmi</h3>
+      {rows && regular.length === 0 && <p className="muted small">Belum ada bayaran latihan rasmi.</p>}
+      {regular.map(renderCard)}
+      {external.length > 0 && (
+        <>
+          <h3 style={{ marginTop: 16 }}>📌 Bayaran Aktiviti Luar (QR berasingan)</h3>
+          {external.map(renderCard)}
+        </>
+      )}
     </>
   );
 }
