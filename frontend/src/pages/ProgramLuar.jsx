@@ -72,7 +72,24 @@ export default function ProgramLuar() {
 
   useEffect(() => { load(); }, [token]);
 
+  const confirmTransport = async (join) => {
+    const dest = prog?.destination || prog?.name || "aktiviti ini";
+    if (!join && !confirm(`Adakah anda pasti tidak memerlukan pengangkutan ke ${dest}?`)) return;
+    setBusy(true);
+    try {
+      const d = await api.post(`/program/${token}/confirm`, { join });
+      setProg(d);
+      toast(join ? "Pengangkutan disahkan ✅" : "Ditandakan tidak memerlukan pengangkutan");
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const toggleBooking = async (day, skip) => {
+    const dest = prog?.destination || prog?.name || "aktiviti ini";
+    if (skip && !confirm(`Adakah anda pasti tidak memerlukan pengangkutan ke ${dest}?`)) return;
     setBusy(true);
     try {
       await api.post("/bookings/skip", { training_date: day.training_date, skip });
@@ -172,10 +189,26 @@ export default function ProgramLuar() {
         <>
           <h3>🎒 Tempahan Penumpang</h3>
           {(prog.days || []).length === 0 ? (
-            <div className="card"><p className="small muted">Tiada hari aktif untuk tempahan program ini.</p></div>
+            <div className="card">
+              <p className="small" style={{ margin: "0 0 .6rem" }}>
+                Adakah anda memerlukan pengangkutan (naik prebet) ke <b>{prog.destination || prog.name}</b>?
+              </p>
+              {prog.event_status === "cancelled" ? (
+                <p className="small muted">Program ini telah dibatalkan.</p>
+              ) : (
+                <div className="actions">
+                  <button type="button" className="btn small" disabled={busy} onClick={() => confirmTransport(true)}>
+                    ✅ Ya, Sahkan Naik Prebet
+                  </button>
+                  <button type="button" className="btn small ghost" disabled={busy} onClick={() => confirmTransport(false)}>
+                    ❌ Tidak Perlu Pengangkutan
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             prog.days.map((d) => {
-              const cancelledAll = d.trips.every((t) => t.status === "cancelled");
+              const skippedAll = d.trips.every((t) => t.status === "skipped" || t.status === "cancelled");
               const [evLbl, evCls] = EVENT[d.event_status] || [d.event_status, "muted"];
               return (
                 <section className="card" key={d.training_date}>
@@ -186,10 +219,10 @@ export default function ProgramLuar() {
                   {d.trips.map((t) => (
                     <div key={t.id} className="row small" style={{ borderTop: "1px solid var(--line)", marginTop: ".35rem", paddingTop: ".35rem" }}>
                       <span>
-                        <b>{DIR[t.direction]}</b> · {t.status === "cancelled" ? <span className="muted">Dibatalkan</span> : <span className="okmsg">Aktif</span>}
-                        {t.checkpoint && <> · 📍 {t.checkpoint}</>}
+                        <b>{DIR[t.direction]}</b> · {t.status === "cancelled" ? <span className="muted">Dibatalkan</span> : t.status === "skipped" ? <span className="muted">Tidak naik</span> : <span className="okmsg">Aktif</span>}
+                        {t.checkpoint && t.status !== "skipped" && <> · 📍 {t.checkpoint}</>}
                       </span>
-                      {!d.closed && t.status !== "cancelled" && d.event_status === "open" && (
+                      {!d.closed && t.status !== "cancelled" && t.status !== "skipped" && d.event_status === "open" && (
                         <button type="button" className="link" onClick={() => setPickupPlace(d, t.direction)}>Tukar tempat</button>
                       )}
                     </div>
@@ -200,7 +233,7 @@ export default function ProgramLuar() {
                       {d.car.driver_phone && <a href={`tel:${d.car.driver_phone}`}>{d.car.driver_phone}</a>}
                     </div>
                   )}
-                  {d.payment && d.payment.due > 0 && (
+                  {d.payment && d.payment.due > 0 && !skippedAll && (
                     <p className="small" style={{ marginTop: ".4rem" }}>
                       💳 Yuran: <b>RM{Number(d.payment.due).toFixed(2)}</b> ({d.payment.status}) — bayar di tab <b>Bayaran</b> jika belum.
                     </p>
@@ -209,11 +242,11 @@ export default function ProgramLuar() {
                     <div className="actions" style={{ marginTop: ".5rem" }}>
                       <button
                         type="button"
-                        className={`btn small ${cancelledAll ? "" : "ghost"}`}
+                        className={`btn small ${skippedAll ? "" : "ghost"}`}
                         disabled={busy}
-                        onClick={() => toggleBooking(d, !cancelledAll)}
+                        onClick={() => toggleBooking(d, !skippedAll)}
                       >
-                        {cancelledAll ? "Sertai Pengangkutan" : "Tak Ikut / Batal"}
+                        {skippedAll ? "✅ Sahkan Naik Prebet" : "❌ Tak Ikut / Tidak Perlu"}
                       </button>
                     </div>
                   )}

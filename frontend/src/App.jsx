@@ -28,7 +28,7 @@ import { ToastProvider } from "./components/Toast.jsx";
 import { BrandCtx } from "./components/BrandContext.jsx";
 import { syncTheme } from "./components/Theme.jsx";
 import InstallPrompt from "./components/InstallPrompt.jsx";
-import { IconAdmin, IconBack, IconCar, IconCoin, IconHome, IconPeople, IconRules, IconUser } from "./components/Icons.jsx";
+import { IconAdmin, IconBack, IconCar, IconCoin, IconHome, IconPeople, IconPin, IconRules, IconUser } from "./components/Icons.jsx";
 
 // Warna teks yang sesuai di atas warna latar (supaya boleh baca walau admin pilih warna cerah)
 function readable(hex, light = "#ffffff", dark = "#16120a") {
@@ -59,6 +59,7 @@ export function tabsFor(user) {
   if (isPrebet) t.push(["/driver", "Driver", IconCar]);
   if (isPrebet) t.push(["/pendapatan", "Pendapatan", IconCoin]);
   if (canPax) t.push(["/penumpang", "Penumpang", IconPeople]);
+  t.push(["/aktiviti-luar", "Aktiviti Luar", IconPin]);
   if (canPax) t.push(["/bayaran", "Bayaran", IconCoin]);
   if (user.is_treasurer && !admin) t.push(["/bendahari", "Bendahari", IconCoin]);
   t.push(["/profil", "Profil", IconUser]);

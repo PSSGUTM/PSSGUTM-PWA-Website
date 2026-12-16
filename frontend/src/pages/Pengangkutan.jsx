@@ -55,6 +55,7 @@ export default function Pengangkutan({ user }) {
       </div>
       <Link to="/transport" className="btn wide">Buka Transport</Link>
       <div className="card fr-links">
+        <Link to="/aktiviti-luar"><span>Aktiviti luar saya</span><i>›</i></Link>
         <Link to="/bayaran"><span>Bayaran saya</span><i>›</i></Link>
         {user.role !== "driver" && <Link to="/driver"><span>Jadi prebet</span><i>›</i></Link>}
         <Link to="/rules"><span>Panduan transport</span><i>›</i></Link>

@@ -40,9 +40,12 @@ def _bookings_out(db: Session, user: models.User, rows: list[models.Booking],
     grouped: dict[date, dict] = {}
     for b in rows:
         s = sessions[b.session_id]
-        if only_activity_group is not None and s.activity_group != only_activity_group:
+        if only_activity_group is None:
+            if s.one_off_date is not None and b.status == BookingStatus.skipped:
+                continue
+        elif s.activity_group != only_activity_group:
             continue
-        ev = svc.event_on(db, b.training_date)
+        ev = svc.event_on(db, b.training_date, b.session_id)
         venue = venues.get(ev.venue_id) if ev and ev.venue_id else None
         g = grouped.setdefault(b.training_date, {
             "training_date": b.training_date.isoformat(), "session_name": s.name,
@@ -342,7 +345,7 @@ def list_my_programs(user: models.User = Depends(get_current_user), db: Session 
         ret = next((s for s in legs if s.trip_only in (None, "returning")), legs[-1])
         if ret.one_off_date < today - timedelta(days=1):
             continue
-        ev = svc.event_on(db, go.one_off_date)
+        ev = svc.event_on(db, go.one_off_date, go.id)
         out.append({
             "id": key,
             "name": go.name.removesuffix(" (pergi)"),
@@ -367,38 +370,18 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
         raise HTTPException(404, "Program luar tidak dijumpai atau pautan tidak sah")
 
     svc.ensure_events(db)
-    # Rekod akses pautan untuk ahli ini
+    # Rekod akses pautan untuk ahli ini (belum menempah sehingga ahli tekan sahkan)
     if not db.query(models.ActivityAccess).filter_by(activity_group=key, user_id=user.id).first():
         db.add(models.ActivityAccess(activity_group=key, user_id=user.id))
-        db.flush()
+        db.commit()
 
-    # Pastikan tempahan ahli dijana untuk hari program ini jika ahli bukan prebet-sahaja
     has_veh = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
     is_prebet = user.role == models.Role.driver or (user.role == models.Role.admin and has_veh)
     can_book_pax = not is_prebet or user.passenger_ok
-    if can_book_pax:
-        for s in legs:
-            pref = db.query(models.Preference).filter_by(user_id=user.id, session_id=s.id).first()
-            if pref is None:
-                db.add(models.Preference(user_id=user.id, session_id=s.id, active=True))
-            elif not pref.active:
-                pref.active = True
-            d = s.one_off_date
-            dirs = [models.Direction(s.trip_only)] if s.trip_only else [models.Direction.going, models.Direction.returning]
-            for dr in dirs:
-                if not db.query(models.Booking).filter_by(user_id=user.id, training_date=d, direction=dr).first():
-                    db.add(models.Booking(
-                        user_id=user.id, session_id=s.id, training_date=d,
-                        direction=dr, status=BookingStatus.confirmed,
-                        pickup_point_id=user.pickup_point_id,
-                    ))
-        db.flush()
-        for s in legs:
-            svc._sync_payment(db, user, s.one_off_date)
-    db.commit()
 
     go = next((s for s in legs if s.trip_only in (None, "going")), legs[0])
     ret = next((s for s in legs if s.trip_only in (None, "returning")), legs[-1])
+    ev = svc.event_on(db, go.one_off_date, go.id)
     rows = (db.query(models.Booking)
             .filter(models.Booking.user_id == user.id,
                     models.Booking.session_id.in_([s.id for s in legs]))
@@ -421,8 +404,58 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
         "car_price": go.car_price,
         "motor_price": go.motor_price,
         "fee_by_assoc": bool(go.fee_by_assoc),
+        "event_status": ev.status.value if ev else "open",
         "can_book_pax": can_book_pax,
         "is_prebet": is_prebet,
         "days": days,
         "prebet_days": prebet_days,
     }
+
+
+class ProgramConfirmIn(BaseModel):
+    join: bool
+
+
+@router.post("/program/{key}/confirm")
+def confirm_program(key: str, data: ProgramConfirmIn, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    legs = (db.query(models.TrainingSession)
+            .filter(models.TrainingSession.activity_group == key, models.TrainingSession.one_off_date.is_not(None))
+            .order_by(models.TrainingSession.one_off_date).all())
+    if not legs:
+        raise HTTPException(404, "Program luar tidak dijumpai")
+    svc.ensure_events(db)
+    if not db.query(models.ActivityAccess).filter_by(activity_group=key, user_id=user.id).first():
+        db.add(models.ActivityAccess(activity_group=key, user_id=user.id))
+    has_veh = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
+    is_prebet = user.role == models.Role.driver or (user.role == models.Role.admin and has_veh)
+    if is_prebet and not user.passenger_ok:
+        raise HTTPException(403, "Prebet sahaja tidak menempah sebagai penumpang")
+
+    target_status = BookingStatus.confirmed if data.join else BookingStatus.skipped
+    for s in legs:
+        pref = db.query(models.Preference).filter_by(user_id=user.id, session_id=s.id).first()
+        if pref is None:
+            db.add(models.Preference(user_id=user.id, session_id=s.id, active=data.join))
+        else:
+            pref.active = data.join
+        d = s.one_off_date
+        dirs = [models.Direction(s.trip_only)] if s.trip_only else [models.Direction.going, models.Direction.returning]
+        for dr in dirs:
+            b = db.query(models.Booking).filter_by(user_id=user.id, training_date=d, direction=dr).first()
+            if b is None:
+                db.add(models.Booking(
+                    user_id=user.id, session_id=s.id, training_date=d,
+                    direction=dr, status=target_status,
+                    pickup_point_id=user.pickup_point_id,
+                ))
+            else:
+                b.session_id = s.id
+                b.status = target_status
+                if not data.join:
+                    b.vehicle_id = None
+                    b.seat = None
+    db.flush()
+    for s in legs:
+        svc._sync_payment(db, user, s.one_off_date)
+    db.commit()
+    return get_program(key, user, db)

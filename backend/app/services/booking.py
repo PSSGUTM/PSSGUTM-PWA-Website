@@ -305,8 +305,11 @@ def get_or_create_event(db: Session, session: models.TrainingSession, d: date) -
     return ev
 
 
-def event_on(db: Session, d: date) -> models.TrainingEvent | None:
-    return db.query(models.TrainingEvent).filter_by(training_date=d).first()
+def event_on(db: Session, d: date, session_id: int | None = None) -> models.TrainingEvent | None:
+    q = db.query(models.TrainingEvent).filter_by(training_date=d)
+    if session_id is not None:
+        q = q.filter_by(session_id=session_id)
+    return q.first()
 
 
 def excluded_codes(db: Session, ev: models.TrainingEvent) -> set[str]:
