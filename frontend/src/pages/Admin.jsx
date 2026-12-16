@@ -720,14 +720,46 @@ function Eligibility() {
 
 function Activities() {
   const [rows, load] = useLoad("/admin/activities");
-  const blank = { name: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "3", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
+  const blank = { name: "", destination: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "3", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
   const [f, setF] = useState(blank);
+  const [edit, setEdit] = useState(null);
+  const [openManifest, setOpenManifest] = useState(null);
+
   const add = async (e) => {
     e.preventDefault();
     const num = (v) => (v === "" || v == null ? null : Number(v));
-    try { await api.post("/admin/activities", { ...f, return_date: f.return_date || null, fee: Number(f.fee || 0), km: num(f.km), motor_max_km: num(f.motor_max_km), car_price: num(f.car_price), motor_price: num(f.motor_price) }); setF(blank); load(); } catch (e2) { fail(e2); }
+    try {
+      await api.post("/admin/activities", { ...f, return_date: f.return_date || null, fee: Number(f.fee || 0), km: num(f.km), motor_max_km: num(f.motor_max_km), car_price: num(f.car_price), motor_price: num(f.motor_price) });
+      setF(blank);
+      load();
+    } catch (e2) { fail(e2); }
   };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    try {
+      await api.put(`/admin/activities/${edit.id}`, {
+        name: edit.name,
+        destination: edit.destination || "",
+        pickup_start: edit.pickup_start,
+        pickup_end: edit.pickup_end,
+        return_time: edit.return_time,
+      });
+      setEdit(null);
+      load();
+    } catch (e2) { fail(e2); }
+  };
+
   const del = (a) => confirm(`Padam ${a.name}?`) && api.del(`/admin/activities/${a.id}`).then(load).catch(fail);
+  const cancelAct = (a) => confirm(`Batalkan program ${a.name}? Semua ahli akan dimaklumkan.`) && api.post(`/admin/activities/${a.id}/cancel`).then(load).catch(fail);
+  const reactivateAct = (a) => api.post(`/admin/activities/${a.id}/reactivate`).then(load).catch(fail);
+
+  const copyLink = (a) => {
+    const url = `${window.location.origin}${a.link_path || `/program/${a.id}`}`;
+    navigator.clipboard?.writeText(url);
+    alert(`Pautan khas disalin:\n${url}`);
+  };
+
   const MODES = [["kedua", "Ahli pilih kolej atau tempat lain"], ["rumah", "Ahli ambil dari rumah / tempat sendiri"], ["kolej", "Ambil dari kolej sahaja"]];
   const setPickup = (a) => {
     const go = prompt("Tempat PERGI tetap, semua ahli wajib ikut (kosong = ahli pilih sendiri)", a.gather_place || "");
@@ -763,27 +795,97 @@ function Activities() {
     const fee = ask("Yuran tetap seorang jika harga sekenderaan kosong (RM; 0 = percuma)", a.fee); if (fee === undefined) return;
     api.put(`/admin/activities/${a.id}/fee`, { fee: fee ?? 0, km, motor_max_km: mmax, car_price: car, motor_price: motor }).then(load).catch(fail);
   };
+
   return (
-    <section className="card">
-      <h3>📌 Aktiviti luar jadual</h3>
-      <p className="small muted">Terbuka untuk semua ahli, tiada tempat latihan. Kalau tarikh balik berbeza, pergi dan balik jadi dua senarai berasingan (yuran dikira setiap tarikh). Ahli tick sendiri dalam Tetapan. Elak tarikh yang sama dengan latihan Rabu/Sabtu.</p>
-      {(rows || []).map((a) => (
-        <div className="row" key={a.id}>
-          <div><b>{a.name}</b>
-            <div className="small muted">Pergi {a.go_date} (pickup {a.pickup_start}–{a.pickup_end}) · Balik {a.return_date} dari {a.return_time}</div>
-            <div className="small">📍 Pergi: {a.gather_place || "ahli pilih"} · Balik: {a.return_same ? (a.gather_place || "sama") : (a.return_place || "ahli pilih")}</div>
-            <div className="small">💸 {a.fee_by_assoc
-              ? <>Ditanggung persatuan{a.assoc_owed ? ` · persatuan perlu serah RM${a.assoc_owed.toFixed(2)} kepada BKK` : " · jumlah dikira selepas senarai disahkan"} · {a.assoc_settled ? "✅ sudah diserah" : "belum diserah"}{" "}
-                <button className="link" onClick={() => setFunding(a, undefined, !a.assoc_settled)}>{a.assoc_settled ? "Batal tanda" : "Tandakan sudah diserah"}</button></>
-              : "Ahli bayar kepada BKK"}</div>
-            <div className="small">{a.car_price != null ? `💰 Kereta RM${Number(a.car_price).toFixed(2)} sekenderaan (÷ kapasiti) · motosikal RM${Number(a.motor_price ?? 3).toFixed(2)}${a.km != null ? ` · ${a.km} km${a.km > (a.motor_max_km ?? 10) ? " (tiada motosikal)" : ""}` : ""}` : a.fee > 0 ? `💰 RM${a.fee.toFixed(2)} seorang setiap tarikh (persatuan kutip, bayar driver)` : "🆓 Percuma (tiada bayaran, tiada bayaran driver)"}</div></div>
-          <span><button className="link" onClick={() => setPickup(a)}>Tempat</button>{" "}<button className="link" onClick={() => toggleAssoc(a)}>{a.fee_by_assoc ? "Ahli bayar" : "Persatuan tanggung"}</button>{" "}<button className="link" onClick={() => setFee(a)}>Yuran</button>{" "}<button className="link" onClick={() => del(a)}>Padam</button></span>
-        </div>
-      ))}
-      <form onSubmit={add}>
-        <input placeholder="Nama aktiviti" maxLength={40} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+    <div>
+      <section className="card">
+        <h3>📌 Aktiviti &amp; Program Luar (Diasingkan daripada Latihan Rasmi)</h3>
+        <p className="small muted">
+          Program luar tidak bercampur dengan Ringkasan latihan rasmi. Hanya ahli berdaftar yang membuka <b>pautan khas</b> di bawah boleh menempah atau menjadi prebet untuk program tersebut.
+        </p>
+        {(rows || []).length === 0 && <p className="small muted">Belum ada aktiviti luar didaftarkan.</p>}
+        {(rows || []).map((a) => {
+          const allCancelled = (a.events || []).length > 0 && a.events.every((ev) => ev.status === "cancelled");
+          return (
+            <div key={a.id} style={{ padding: ".8rem 0", borderBottom: "1px solid var(--line)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: ".5rem" }}>
+                <div style={{ flex: "1 1 220px" }}>
+                  <b>{a.name}</b>{" "}
+                  {allCancelled && <span className="badge bad">Dibatalkan</span>}
+                  {a.destination && <div className="small">🎯 Destinasi: <b>{a.destination}</b></div>}
+                  <div className="small muted">Pergi {a.go_date} (pickup {a.pickup_start}–{a.pickup_end}) · Balik {a.return_date} dari {a.return_time}</div>
+                  <div className="small">📍 Pergi: {a.gather_place || "ahli pilih"} · Balik: {a.return_same ? (a.gather_place || "sama") : (a.return_place || "ahli pilih")}</div>
+                  <div className="small">💸 {a.fee_by_assoc
+                    ? <>Ditanggung persatuan{a.assoc_owed ? ` · persatuan perlu serah RM${a.assoc_owed.toFixed(2)} kepada BKK` : " · jumlah dikira selepas senarai disahkan"} · {a.assoc_settled ? "✅ sudah diserah" : "belum diserah"}{" "}
+                      <button className="link" onClick={() => setFunding(a, undefined, !a.assoc_settled)}>{a.assoc_settled ? "Batal tanda" : "Tandakan sudah diserah"}</button></>
+                    : "Ahli bayar kepada BKK"}</div>
+                  <div className="small">{a.car_price != null ? `💰 Kereta RM${Number(a.car_price).toFixed(2)} sekenderaan (÷ kapasiti) · motosikal RM${Number(a.motor_price ?? 3).toFixed(2)}${a.km != null ? ` · ${a.km} km${a.km > (a.motor_max_km ?? 10) ? " (tiada motosikal)" : ""}` : ""}` : a.fee > 0 ? `💰 RM${a.fee.toFixed(2)} seorang setiap tarikh` : "🆓 Percuma"}</div>
+                </div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: ".4rem" }}>
+                  <button className="btn small" onClick={() => copyLink(a)}>🔗 Salin Pautan</button>
+                  <button className="btn ghost small" onClick={() => setEdit({ ...a })}>Ubah</button>
+                  <button className="btn ghost small" onClick={() => setPickup(a)}>Tempat</button>
+                  <button className="btn ghost small" onClick={() => setFee(a)}>Yuran</button>
+                  <button className="btn ghost small" onClick={() => toggleAssoc(a)}>{a.fee_by_assoc ? "Ahli bayar" : "Persatuan tanggung"}</button>
+                  {allCancelled ? (
+                    <button className="btn ghost small" onClick={() => reactivateAct(a)}>Teruskan Semula</button>
+                  ) : (
+                    <button className="btn ghost small" style={{ color: "#e67e22" }} onClick={() => cancelAct(a)}>Batal</button>
+                  )}
+                  <button className="btn ghost small" style={{ color: "#e74c3c" }} onClick={() => del(a)}>Padam</button>
+                </div>
+              </div>
+
+              {(a.events || []).map((ev) => (
+                <div key={ev.training_date} style={{ marginTop: ".5rem", padding: ".5rem .7rem", borderRadius: 10, background: "rgba(255,255,255,0.03)", border: "1px solid var(--line)" }}>
+                  <div className="row small">
+                    <span>
+                      <b>{fmtDate(ev.training_date)}</b> · <span className={`badge ${EVENT[ev.status]?.[1] || "muted"}`}>{EVENT[ev.status]?.[0] || ev.status}</span>
+                      {" · "}{ev.going.passengers} pergi · {ev.returning.passengers} balik · {ev.cars} kenderaan
+                    </span>
+                    <span style={{ display: "flex", gap: ".5rem" }}>
+                      <button className="link" onClick={() => setOpenManifest(openManifest === ev.training_date ? null : ev.training_date)}>
+                        {openManifest === ev.training_date ? "Tutup senarai" : "Lihat senarai"}
+                      </button>
+                      {ev.status === "open" && (
+                        <button className="link" onClick={() => api.post(`/admin/events/${ev.training_date}/finalise`).then(load).catch(fail)}>Sahkan senarai</button>
+                      )}
+                      {ev.status === "finalised" && (
+                        <button className="link" onClick={() => api.post(`/admin/events/${ev.training_date}/reopen`).then(load).catch(fail)}>Buka semula</button>
+                      )}
+                    </span>
+                  </div>
+                  {openManifest === ev.training_date && <Manifest date={ev.training_date} onChange={load} />}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </section>
+
+      {edit && (
+        <form className="card" style={{ borderColor: "var(--accent)" }} onSubmit={saveEdit}>
+          <h3>✏️ Ubah Program Luar: {edit.name}</h3>
+          <label className="small">Nama program<input required maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
+          <label className="small">Destinasi<input maxLength={120} placeholder="cth: Dewan Sultan Iskandar / Pantai Desaru" value={edit.destination || ""} onChange={(e) => setEdit({ ...edit, destination: e.target.value })} /></label>
+          <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap" }}>
+            <label className="small" style={{ flex: "1 1 110px" }}>Pickup dari<input type="time" required value={edit.pickup_start} onChange={(e) => setEdit({ ...edit, pickup_start: e.target.value })} /></label>
+            <label className="small" style={{ flex: "1 1 110px" }}>Pickup hingga<input type="time" required value={edit.pickup_end} onChange={(e) => setEdit({ ...edit, pickup_end: e.target.value })} /></label>
+            <label className="small" style={{ flex: "1 1 110px" }}>Balik bermula<input type="time" required value={edit.return_time} onChange={(e) => setEdit({ ...edit, return_time: e.target.value })} /></label>
+          </div>
+          <div className="actions" style={{ marginTop: ".6rem" }}>
+            <button className="btn">Simpan Perubahan</button>
+            <button type="button" className="btn ghost" onClick={() => setEdit(null)}>Batal</button>
+          </div>
+        </form>
+      )}
+
+      <form className="card" onSubmit={add}>
+        <h3>+ Tambah Program / Aktiviti Luar</h3>
+        <input placeholder="Nama aktiviti / program" maxLength={40} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
+        <input placeholder="Destinasi (cth: Stadium Larkin / Dewan Sultan Iskandar)" maxLength={120} value={f.destination} onChange={(e) => setF({ ...f, destination: e.target.value })} />
         <label className="small muted">Tarikh pergi<input type="date" value={f.go_date} onChange={(e) => setF({ ...f, go_date: e.target.value })} required /></label>
-        <label className="small muted">Tarikh balik (kosong atau sama dengan tarikh pergi = pergi & balik hari yang sama)<input type="date" value={f.return_date} min={f.go_date || undefined} onChange={(e) => setF({ ...f, return_date: e.target.value })} /></label>
+        <label className="small muted">Tarikh balik (kosong atau sama dengan tarikh pergi = pergi &amp; balik hari yang sama)<input type="date" value={f.return_date} min={f.go_date || undefined} onChange={(e) => setF({ ...f, return_date: e.target.value })} /></label>
         <input placeholder="Tempat pergi tetap (kosong = ahli pilih)" maxLength={120} value={f.gather_place} onChange={(e) => setF({ ...f, gather_place: e.target.value })} />
         <label className="small"><input type="checkbox" checked={f.return_same} onChange={(e) => setF({ ...f, return_same: e.target.checked })} /> Balik ke tempat pergi yang sama</label>
         {!f.return_same && <input placeholder="Tempat balik tetap (kosong = ahli pilih)" maxLength={120} value={f.return_place} onChange={(e) => setF({ ...f, return_place: e.target.value })} />}
@@ -797,17 +899,17 @@ function Activities() {
         ))}
         <label className="small muted">Jarak aktiviti (km)
           <input type="number" min="0" step="0.1" value={f.km} onChange={(e) => setF({ ...f, km: e.target.value })} /></label>
-        <label className="small muted">Harga SEKENDERAAN kereta (RM). Yuran penumpang = harga ÷ kapasiti kereta (cth RM40 ÷ 4 = RM10 seorang, walaupun hanya 2 naik; persatuan tanggung kekurangan). Kosong = guna yuran tetap di bawah.
+        <label className="small muted">Harga SEKENDERAAN kereta (RM). Kosong = guna yuran tetap di bawah.
           <input type="number" min="0" step="0.5" value={f.car_price} onChange={(e) => setF({ ...f, car_price: e.target.value })} /></label>
         <label className="small muted">Motosikal dibenarkan jika jarak tak melebihi (km). Lalai 10
           <input type="number" min="0" step="0.5" value={f.motor_max_km} onChange={(e) => setF({ ...f, motor_max_km: e.target.value })} /></label>
         <label className="small muted">Harga motosikal seorang (RM). Lalai RM3
           <input type="number" min="0" step="0.5" value={f.motor_price} onChange={(e) => setF({ ...f, motor_price: e.target.value })} /></label>
-        <label className="small muted">Yuran tetap seorang (RM), kaedah ringkas bila harga sekenderaan kosong. 0 = percuma (jika harga kenderaan juga kosong).
+        <label className="small muted">Yuran tetap seorang (RM), kaedah ringkas bila harga sekenderaan kosong. 0 = percuma.
           <input type="number" min="0" max="200" step="0.5" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value })} /></label>
-        <button className="btn">Tambah aktiviti</button>
+        <button className="btn">Tambah Program Luar</button>
       </form>
-    </section>
+    </div>
   );
 }
 
@@ -1038,12 +1140,12 @@ function More({ brand, onBrand }) {
         <textarea placeholder="Butiran (pilihan)" rows={3} maxLength={500} value={a.body} onChange={(e) => setA({ ...a, body: e.target.value })} />
         <button className="btn">Hantar kepada semua ahli</button>
       </form>
-      <Branding brand={brand} onBrand={onBrand} /><DutyRoster /><Profit /><Holidays /><Rates /><PaymentInfo /><RulesEditor /><Feedback /><Eligibility /><Activities /><Roster /><Venues /><Colleges /><Sessions /><PaxRequests /><Users /><BackupBox /><ResetBox />
+      <Branding brand={brand} onBrand={onBrand} /><DutyRoster /><Profit /><Holidays /><Rates /><PaymentInfo /><RulesEditor /><Feedback /><Eligibility /><Roster /><Venues /><Colleges /><Sessions /><PaxRequests /><Users /><BackupBox /><ResetBox />
     </>
   );
 }
 
-const TABS = [["summary", "Ringkasan", Summary], ["pax", "Penumpang", Passengers], ["pay", "Bayaran", Payments],
+const TABS = [["summary", "Ringkasan", Summary], ["aktiviti", "Aktiviti Luar", Activities], ["pax", "Penumpang", Passengers], ["pay", "Bayaran", Payments],
   ["seat", "Kerusi", SeatMap], ["veh", "Kenderaan", Vehicles], ["more", "Lagi", More]];
 
 /* Halaman Bendahari: bayaran ahli, bayar driver, bank/QR driver dan maklumat akaun persatuan */

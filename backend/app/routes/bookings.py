@@ -29,14 +29,8 @@ def send_feedback(data: FeedbackIn, user: models.User = Depends(get_current_user
     return {"ok": True}
 
 
-@router.get("/bookings")
-def my_bookings(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Trip akan datang (dan latihan semalam sehingga 11:59 mlm hari ini), dikumpul ikut tarikh."""
-    svc.ensure_events(db)
-    rows = (db.query(models.Booking)
-            .filter(models.Booking.user_id == user.id,
-                    models.Booking.training_date >= svc.today_my() - timedelta(days=1))
-            .order_by(models.Booking.training_date, models.Booking.direction).all())
+def _bookings_out(db: Session, user: models.User, rows: list[models.Booking],
+                  only_activity_group: str | None = None) -> list[dict]:
     points = {p.id: p.name for p in db.query(models.PickupPoint)}
     vehicles = {v.id: v for v in db.query(models.Vehicle)}
     sessions = {s.id: s for s in db.query(models.TrainingSession)}
@@ -46,6 +40,11 @@ def my_bookings(user: models.User = Depends(get_current_user), db: Session = Dep
     grouped: dict[date, dict] = {}
     for b in rows:
         s = sessions[b.session_id]
+        if only_activity_group is None:
+            if s.one_off_date is not None:
+                continue
+        elif s.activity_group != only_activity_group:
+            continue
         ev = svc.event_on(db, b.training_date)
         venue = venues.get(ev.venue_id) if ev and ev.venue_id else None
         g = grouped.setdefault(b.training_date, {
@@ -55,6 +54,7 @@ def my_bookings(user: models.User = Depends(get_current_user), db: Session = Dep
             "event_status": ev.status.value if ev else "open",
             "venue": venue.name if venue else None, "trips": [], "payment": None, "car": None,
             "is_activity": s.one_off_date is not None, "trip_only": s.trip_only,
+            "destination": getattr(s, "destination", "") or "",
             "past": b.training_date < svc.today_my(),
             "arrive_by": svc.arrive_by(s),
             "closed": svc.member_closed(b.training_date),
@@ -77,6 +77,17 @@ def my_bookings(user: models.User = Depends(get_current_user), db: Session = Dep
                             "due": svc.payment_due(pay), "status": pay.status.value,
                             "can_pay": svc.can_pay(db, pay)}
     return list(grouped.values())
+
+
+@router.get("/bookings")
+def my_bookings(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Trip akan datang untuk latihan rasmi (dan latihan semalam sehingga 11:59 mlm hari ini), dikumpul ikut tarikh."""
+    svc.ensure_events(db)
+    rows = (db.query(models.Booking)
+            .filter(models.Booking.user_id == user.id,
+                    models.Booking.training_date >= svc.today_my() - timedelta(days=1))
+            .order_by(models.Booking.training_date, models.Booking.direction).all())
+    return _bookings_out(db, user, rows, only_activity_group=None)
 
 
 class SkipIn(BaseModel):
@@ -309,3 +320,75 @@ def push_test(user: models.User = Depends(get_current_user), db: Session = Depen
     sent = push_svc.send_push(db, user.id, "PSSGUTM Notifikasi", "Notifikasi telefon berjaya diaktifkan ✅", "/notis")
     db.commit()
     return {"sent": sent}
+
+
+# ---- Program / Aktiviti Luar (diasingkan daripada latihan rasmi; akses melalui pautan khas) ----
+
+@router.get("/program/{key}")
+def get_program(key: str, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    legs = (db.query(models.TrainingSession)
+            .filter(models.TrainingSession.activity_group == key, models.TrainingSession.one_off_date.is_not(None))
+            .order_by(models.TrainingSession.one_off_date).all())
+    if not legs:
+        raise HTTPException(404, "Program luar tidak dijumpai atau pautan tidak sah")
+
+    svc.ensure_events(db)
+    # Rekod akses pautan untuk ahli ini
+    if not db.query(models.ActivityAccess).filter_by(activity_group=key, user_id=user.id).first():
+        db.add(models.ActivityAccess(activity_group=key, user_id=user.id))
+        db.flush()
+
+    # Pastikan tempahan ahli dijana untuk hari program ini jika ahli bukan prebet-sahaja
+    has_veh = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
+    is_prebet = user.role == models.Role.driver or (user.role == models.Role.admin and has_veh)
+    can_book_pax = not is_prebet or user.passenger_ok
+    if can_book_pax:
+        for s in legs:
+            pref = db.query(models.Preference).filter_by(user_id=user.id, session_id=s.id).first()
+            if pref is None:
+                db.add(models.Preference(user_id=user.id, session_id=s.id, active=True))
+            elif not pref.active:
+                pref.active = True
+            d = s.one_off_date
+            dirs = [models.Direction(s.trip_only)] if s.trip_only else [models.Direction.going, models.Direction.returning]
+            for dr in dirs:
+                if not db.query(models.Booking).filter_by(user_id=user.id, training_date=d, direction=dr).first():
+                    db.add(models.Booking(
+                        user_id=user.id, session_id=s.id, training_date=d,
+                        direction=dr, status=BookingStatus.confirmed,
+                        pickup_point_id=user.pickup_point_id,
+                    ))
+        db.flush()
+        for s in legs:
+            svc._sync_payment(db, user, s.one_off_date)
+    db.commit()
+
+    go = next((s for s in legs if s.trip_only in (None, "going")), legs[0])
+    ret = next((s for s in legs if s.trip_only in (None, "returning")), legs[-1])
+    rows = (db.query(models.Booking)
+            .filter(models.Booking.user_id == user.id,
+                    models.Booking.session_id.in_([s.id for s in legs]))
+            .order_by(models.Booking.training_date, models.Booking.direction).all())
+    days = _bookings_out(db, user, rows, only_activity_group=key) if can_book_pax else []
+    prebet_days = svc.prebet_options(db, user, activity_group=key) if is_prebet else []
+
+    return {
+        "id": key,
+        "name": go.name.removesuffix(" (pergi)"),
+        "destination": getattr(go, "destination", "") or "",
+        "go_date": go.one_off_date.isoformat(),
+        "return_date": ret.one_off_date.isoformat(),
+        "pickup_window": svc.pickup_window(go),
+        "return_time": svc.fmt12(ret.end_time),
+        "gather_place": go.gather_place or "",
+        "return_place": go.return_place or "",
+        "return_same": bool(go.return_same),
+        "fee": float(go.activity_fee or 0.0),
+        "car_price": go.car_price,
+        "motor_price": go.motor_price,
+        "fee_by_assoc": bool(go.fee_by_assoc),
+        "can_book_pax": can_book_pax,
+        "is_prebet": is_prebet,
+        "days": days,
+        "prebet_days": prebet_days,
+    }

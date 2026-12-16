@@ -37,7 +37,9 @@ def dashboard(db: Session = Depends(get_db)):
     svc.ensure_events(db)
     today = svc.today_my()
     events = (db.query(models.TrainingEvent)
-              .filter(models.TrainingEvent.training_date >= today - timedelta(days=1),
+              .join(models.TrainingSession, models.TrainingSession.id == models.TrainingEvent.session_id)
+              .filter(models.TrainingSession.one_off_date.is_(None),
+                      models.TrainingEvent.training_date >= today - timedelta(days=1),
                       models.TrainingEvent.training_date <= today + timedelta(days=config.GENERATE_DAYS_AHEAD))
               .order_by(models.TrainingEvent.training_date).all())
     return [svc.event_overview(db, ev) for ev in events]
@@ -1184,6 +1186,7 @@ def admin_sessions(db: Session = Depends(get_db)):
 
 class ActivityIn(BaseModel):
     name: str = Field(min_length=1, max_length=40)
+    destination: str = Field(default="", max_length=120)
     go_date: date
     return_date: date | None = None       # kosong / sama = aktiviti sehari (pergi & balik hari sama)
     pickup_start: time = time(20, 30)     # pickup pergi
@@ -1210,26 +1213,36 @@ def _activity_groups(db):
     return groups
 
 
-def _group_out(key, legs):
+def _group_out(key, legs, db: Session | None = None):
     f = lambda t: t.strftime("%H:%M")
     go = next((s for s in legs if s.trip_only in (None, "going")), legs[0])
     ret = next((s for s in legs if s.trip_only in (None, "returning")), legs[-1])
     name = go.name.removesuffix(" (pergi)")
-    return {"id": key, "name": name, "go_date": go.one_off_date.isoformat(),
+    events = []
+    if db is not None:
+        svc.ensure_events(db)
+        for s in legs:
+            ev = db.query(models.TrainingEvent).filter_by(session_id=s.id, training_date=s.one_off_date).first()
+            if ev is not None:
+                events.append(svc.event_overview(db, ev))
+    return {"id": key, "name": name, "destination": getattr(go, "destination", "") or "",
+            "link_path": f"/program/{key}",
+            "go_date": go.one_off_date.isoformat(),
             "return_date": ret.one_off_date.isoformat(), "pickup_start": f(go.pickup_start),
             "pickup_end": f(go.pickup_end), "return_time": f(ret.end_time),
             "fee": float(go.activity_fee or 0.0), "km": go.km, "motor_max_km": go.motor_max_km,
             "car_price": go.car_price, "motor_price": go.motor_price,
             "pickup_mode": go.pickup_mode or "kedua", "gather_place": go.gather_place or "",
             "return_place": go.return_place or "", "return_same": bool(go.return_same),
-            "fee_by_assoc": bool(go.fee_by_assoc), "assoc_settled": bool(go.assoc_settled)}
+            "fee_by_assoc": bool(go.fee_by_assoc), "assoc_settled": bool(go.assoc_settled),
+            "events": events}
 
 
 @router.get("/activities")
 def list_activities(db: Session = Depends(get_db)):
     out = []
     for k, v in _activity_groups(db).items():
-        g = _group_out(k, v)
+        g = _group_out(k, v, db)
         g["assoc_owed"] = svc.assoc_owed(db, v) if g["fee_by_assoc"] else 0.0
         out.append(g)
     return sorted(out, key=lambda x: x["go_date"], reverse=True)
@@ -1243,6 +1256,7 @@ def add_activity(data: ActivityIn, db: Session = Depends(get_db)):
     if ret < data.go_date:
         raise HTTPException(400, "Tarikh balik mesti sama atau selepas tarikh pergi")
     name = data.name.strip()
+    dest = (data.destination or "").strip()
     group = secrets.token_hex(8)
     gather = svc.clean_place(data.gather_place)
     if data.return_same and not gather:
@@ -1257,7 +1271,7 @@ def add_activity(data: ActivityIn, db: Session = Depends(get_db)):
             activity_group=group, activity_fee=round(data.fee, 2), active=True,
             km=data.km, motor_max_km=data.motor_max_km, car_price=data.car_price, motor_price=data.motor_price,
             pickup_mode=data.pickup_mode, gather_place=gather, return_place=back,
-            return_same=bool(data.return_same), fee_by_assoc=bool(data.fee_by_assoc))
+            return_same=bool(data.return_same), destination=dest, fee_by_assoc=bool(data.fee_by_assoc))
         db.add(s)
         return s
 
@@ -1267,11 +1281,69 @@ def add_activity(data: ActivityIn, db: Session = Depends(get_db)):
         leg(data.go_date, "pergi", "going", data.pickup_end, data.pickup_end)
         leg(ret, "balik", "returning", data.return_time, data.return_time)
     db.commit()
-    when = svc.fmt_date(data.go_date) + (f" – {svc.fmt_date(ret)}" if ret != data.go_date else "")
-    svc._notify(db, None, "announcement", f"Aktiviti baharu: {name} ({when})",
-                "Terbuka untuk semua ahli. Perlukan prebet? Tick dalam Tetapan.")
+    return _group_out(group, _activity_groups(db)[group], db)
+
+
+class ActivityEditIn(BaseModel):
+    name: str = Field(min_length=2, max_length=40)
+    destination: str = Field(default="", max_length=120)
+    pickup_start: time
+    pickup_end: time
+    return_time: time
+
+
+@router.put("/activities/{key}")
+def edit_activity(key: str, data: ActivityEditIn, db: Session = Depends(get_db)):
+    """Ubah nama, destinasi dan waktu bagi aktiviti luar."""
+    legs = _activity_groups(db).get(key)
+    if not legs:
+        raise HTTPException(404, "Aktiviti tak jumpa")
+    name = data.name.strip()
+    dest = (data.destination or "").strip()
+    for s in legs:
+        if s.trip_only == "going":
+            s.name = f"{name} (pergi)"
+            s.pickup_start, s.pickup_end = data.pickup_start, data.pickup_end
+            s.start_time, s.end_time = data.pickup_end, data.pickup_end
+        elif s.trip_only == "returning":
+            s.name = f"{name} (balik)"
+            s.pickup_start, s.pickup_end = data.pickup_start, data.pickup_end
+            s.start_time, s.end_time = data.return_time, data.return_time
+        else:
+            s.name = name
+            s.pickup_start, s.pickup_end = data.pickup_start, data.pickup_end
+            s.start_time, s.end_time = data.pickup_end, data.return_time
+        s.destination = dest
     db.commit()
-    return _group_out(group, _activity_groups(db)[group])
+    return _group_out(key, _activity_groups(db)[key], db)
+
+
+@router.post("/activities/{key}/cancel")
+def cancel_activity(key: str, db: Session = Depends(get_db)):
+    legs = _activity_groups(db).get(key)
+    if not legs:
+        raise HTTPException(404, "Aktiviti tak jumpa")
+    svc.ensure_events(db)
+    for s in legs:
+        ev = db.query(models.TrainingEvent).filter_by(session_id=s.id, training_date=s.one_off_date).first()
+        if ev and ev.status != EventStatus.cancelled:
+            svc.cancel_event(db, ev)
+    db.commit()
+    return _group_out(key, _activity_groups(db)[key], db)
+
+
+@router.post("/activities/{key}/reactivate")
+def reactivate_activity(key: str, db: Session = Depends(get_db)):
+    legs = _activity_groups(db).get(key)
+    if not legs:
+        raise HTTPException(404, "Aktiviti tak jumpa")
+    svc.ensure_events(db)
+    for s in legs:
+        ev = db.query(models.TrainingEvent).filter_by(session_id=s.id, training_date=s.one_off_date).first()
+        if ev and ev.status == EventStatus.cancelled:
+            svc.reactivate_event(db, ev)
+    db.commit()
+    return _group_out(key, _activity_groups(db)[key], db)
 
 
 class ActivityFeeIn(BaseModel):

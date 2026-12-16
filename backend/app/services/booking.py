@@ -729,7 +729,7 @@ def prebet_dates(db: Session, today: date | None = None, days: int | None = None
     return out
 
 
-def prebet_options(db: Session, user: models.User) -> list[dict]:
+def prebet_options(db: Session, user: models.User, activity_group: str | None = None) -> list[dict]:
     """Senarai tarikh untuk prebet: status sahkan, kenderaan dipilih (milik sendiri atau pinjam), waktu tutup, tugasan,
     senarai penumpang untuk diambil, dan tanda dah sampai / dah hantar."""
     rows = {r.training_date: r for r in db.query(models.PrebetAvailability).filter_by(user_id=user.id)}
@@ -763,6 +763,11 @@ def prebet_options(db: Session, user: models.User) -> list[dict]:
     now = now_my()
     out = []
     for d, s, ev in prebet_dates(db, keep_recent=True):
+        if activity_group is None:
+            if s.one_off_date is not None:
+                continue
+        elif s.activity_group != activity_group:
+            continue
         r = rows.get(d)
         dl = _deadline(d, s)
         chosen_vid = r.vehicle_id if (r and r.vehicle_id) else (mine[0].id if mine else None)

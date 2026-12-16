@@ -47,6 +47,7 @@ def run_migrations():
                       ("pickup_mode", "VARCHAR(10)"), ("gather_place", "VARCHAR(120) DEFAULT ''"),
                       ("return_place", "VARCHAR(120) DEFAULT ''"),
                       ("return_same", "BOOLEAN DEFAULT FALSE"),
+                      ("destination", "VARCHAR(120) DEFAULT ''"),
                       ("fee_by_assoc", "BOOLEAN DEFAULT FALSE"), ("assoc_settled", "BOOLEAN DEFAULT FALSE")):
         if name not in cols:
             with engine.begin() as conn:

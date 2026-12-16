@@ -23,6 +23,7 @@ import { ProfilSaya, KehadiranSaya } from "./pages/ProfilSaya.jsx";
 import KodQR from "./pages/KodQR.jsx";
 import Pengangkutan from "./pages/Pengangkutan.jsx";
 import StatusKewangan from "./pages/StatusKewangan.jsx";
+import ProgramLuar from "./pages/ProgramLuar.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import { BrandCtx } from "./components/BrandContext.jsx";
 import { syncTheme } from "./components/Theme.jsx";
@@ -142,6 +143,7 @@ export default function App() {
         <Route path="/login" element={<Auth initialMode="login" onAuth={login} brand={brand} />} />
         <Route path="/daftar" element={<Auth initialMode="register" onAuth={login} brand={brand} />} />
         <Route path="/hadir/:token" element={<NextLogin />} />
+        <Route path="/program/:token" element={<NextLogin />} />
         <Route path="/lupa" element={<Forgot brand={brand} />} />
         <Route path="/reset-password" element={<Reset brand={brand} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -190,6 +192,7 @@ export default function App() {
             <Routes>
               <Route path="/transport" element={user.role === "driver" ? <Prebet user={user} /> : user.role === "admin" ? adminEl : <Home user={user} />} />
               <Route path="/penumpang" element={<Home user={user} />} />
+              <Route path="/program/:token" element={<ProgramLuar />} />
               <Route path="/profil" element={<Setup onProfile={onProfile} />} />
               <Route path="/setup" element={<Navigate to="/profil" replace />} />
               <Route path="/driver" element={<Driver />} />

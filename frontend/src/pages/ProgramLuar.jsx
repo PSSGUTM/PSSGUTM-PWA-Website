@@ -1,0 +1,226 @@
+import { useEffect, useState } from "react";
+import { useParams } from "react-router-dom";
+import { api, fmtDate, fmtTime } from "../api.js";
+import { useToast } from "../components/Toast.jsx";
+
+const DIR = { going: "Pergi", returning: "Balik" };
+const EVENT = { open: ["Senarai belum disahkan", "warn"], finalised: ["Senarai disahkan", "ok"], cancelled: ["Dibatalkan", "bad"] };
+
+export default function ProgramLuar() {
+  const { token } = useParams();
+  const toast = useToast();
+  const [prog, setProg] = useState(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = () => {
+    api.get(`/program/${token}`)
+      .then((d) => { setProg(d); setErr(""); })
+      .catch((e) => setErr(e.message || "Program tidak dijumpai"));
+  };
+
+  useEffect(() => { load(); }, [token]);
+
+  const toggleBooking = async (day, skip) => {
+    setBusy(true);
+    try {
+      await api.post("/bookings/skip", { training_date: day.training_date, skip });
+      toast(skip ? "Tempahan dibatalkan" : "Tempahan diaktifkan ✅");
+      load();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setPickupPlace = async (day, dir) => {
+    const place = prompt(`Tempat ${DIR[dir].toLowerCase()} anda (cth: Blok / Bus stop / Rumah):`);
+    if (place === null) return;
+    setBusy(true);
+    try {
+      await api.put("/bookings/pickup", { training_date: day.training_date, direction: dir, place });
+      toast("Tempat dikemas kini ✅");
+      load();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setPrebetAvail = async (o, available, vehicle_id) => {
+    setBusy(true);
+    try {
+      await api.put("/driver/availability", {
+        training_date: o.training_date,
+        available,
+        vehicle_id: vehicle_id ?? o.vehicle_id ?? null,
+      });
+      toast(available ? "Disahkan boleh bawa penumpang ✅" : "Ditandakan tak dapat bawa");
+      load();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const tick = async (o, field, val) => {
+    setBusy(true);
+    try {
+      await api.put("/driver/tick", { training_date: o.training_date, [field]: val });
+      load();
+    } catch (e) {
+      toast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (err) return <div className="card"><p className="error">{err}</p></div>;
+  if (!prog) return <p className="muted">Memuatkan program luar…</p>;
+
+  return (
+    <div>
+      <section className="card" style={{ borderColor: "var(--accent, #d4a94e)" }}>
+        <div className="small muted" style={{ letterSpacing: ".06em", textTransform: "uppercase", fontWeight: 700, color: "var(--accent)" }}>
+          📌 Program / Aktiviti Luar
+        </div>
+        <h2 style={{ margin: ".25rem 0 .4rem" }}>{prog.name}</h2>
+        {prog.destination && (
+          <p className="small" style={{ margin: ".2rem 0" }}>
+            🎯 <b>Destinasi:</b> {prog.destination}
+          </p>
+        )}
+        <p className="small muted" style={{ margin: ".2rem 0" }}>
+          📅 Pergi: <b>{fmtDate(prog.go_date)}</b> (pickup {prog.pickup_window})
+          {prog.return_date !== prog.go_date ? <> · Balik: <b>{fmtDate(prog.return_date)}</b></> : null} (balik {prog.return_time})
+        </p>
+        <p className="small" style={{ margin: ".2rem 0" }}>
+          📍 Pergi: {prog.gather_place || "Pilih sendiri"} · Balik: {prog.return_same ? (prog.gather_place || "Sama") : (prog.return_place || "Pilih sendiri")}
+        </p>
+        <p className="small" style={{ margin: ".3rem 0 0" }}>
+          {prog.fee_by_assoc
+            ? "🏛️ Yuran pengangkutan ditanggung persatuan"
+            : prog.car_price != null
+              ? `💰 Kereta RM${Number(prog.car_price).toFixed(2)} sekenderaan (÷ kapasiti) · Motosikal RM${Number(prog.motor_price ?? 3).toFixed(2)}`
+              : prog.fee > 0
+                ? `💰 Yuran: RM${Number(prog.fee).toFixed(2)} seorang`
+                : "🆓 Percuma"}
+        </p>
+      </section>
+
+      {prog.can_book_pax && (
+        <>
+          <h3>🎒 Tempahan Penumpang</h3>
+          {(prog.days || []).length === 0 ? (
+            <div className="card"><p className="small muted">Tiada hari aktif untuk tempahan program ini.</p></div>
+          ) : (
+            prog.days.map((d) => {
+              const cancelledAll = d.trips.every((t) => t.status === "cancelled");
+              const [evLbl, evCls] = EVENT[d.event_status] || [d.event_status, "muted"];
+              return (
+                <section className="card" key={d.training_date}>
+                  <div className="row">
+                    <b>{fmtDate(d.training_date)}</b>
+                    <span className={`badge ${evCls}`}>{evLbl}</span>
+                  </div>
+                  {d.trips.map((t) => (
+                    <div key={t.id} className="row small" style={{ borderTop: "1px solid var(--line)", marginTop: ".35rem", paddingTop: ".35rem" }}>
+                      <span>
+                        <b>{DIR[t.direction]}</b> · {t.status === "cancelled" ? <span className="muted">Dibatalkan</span> : <span className="okmsg">Aktif</span>}
+                        {t.checkpoint && <> · 📍 {t.checkpoint}</>}
+                      </span>
+                      {!d.closed && t.status !== "cancelled" && d.event_status === "open" && (
+                        <button type="button" className="link" onClick={() => setPickupPlace(d, t.direction)}>Tukar tempat</button>
+                      )}
+                    </div>
+                  ))}
+                  {d.car && (
+                    <div className="note small" style={{ marginTop: ".5rem" }}>
+                      🚗 <b>{d.car.name}</b> ({d.car.plate_no}) · {d.car.driver_name}{" "}
+                      {d.car.driver_phone && <a href={`tel:${d.car.driver_phone}`}>{d.car.driver_phone}</a>}
+                    </div>
+                  )}
+                  {d.payment && d.payment.due > 0 && (
+                    <p className="small" style={{ marginTop: ".4rem" }}>
+                      💳 Yuran: <b>RM{Number(d.payment.due).toFixed(2)}</b> ({d.payment.status}) — bayar di tab <b>Bayaran</b> jika belum.
+                    </p>
+                  )}
+                  {d.event_status === "open" && !d.closed && (
+                    <div className="actions" style={{ marginTop: ".5rem" }}>
+                      <button
+                        type="button"
+                        className={`btn small ${cancelledAll ? "" : "ghost"}`}
+                        disabled={busy}
+                        onClick={() => toggleBooking(d, !cancelledAll)}
+                      >
+                        {cancelledAll ? "Sertai Pengangkutan" : "Tak Ikut / Batal"}
+                      </button>
+                    </div>
+                  )}
+                </section>
+              );
+            })
+          )}
+        </>
+      )}
+
+      {prog.is_prebet && (
+        <>
+          <h3>🚗 Tugasan Prebet</h3>
+          {(prog.prebet_days || []).map((o) => {
+            const confirmed = o.available === true;
+            const declined = o.available === false;
+            return (
+              <section className="card" key={o.training_date}>
+                <div className="row">
+                  <b>{fmtDate(o.training_date)}</b>
+                  <span className={`badge ${EVENT[o.event_status]?.[1] || "muted"}`}>{EVENT[o.event_status]?.[0] || o.event_status}</span>
+                </div>
+                <div className="row" style={{ marginTop: ".4rem" }}>
+                  <span>Boleh bawa penumpang?</span>
+                  <div className="seg">
+                    <button disabled={busy || o.deadline_passed} className={confirmed ? "on" : ""} onClick={() => setPrebetAvail(o, true)}>Boleh</button>
+                    <button disabled={busy || o.deadline_passed} className={declined ? "on bad" : ""} onClick={() => setPrebetAvail(o, false)}>Tak boleh</button>
+                  </div>
+                </div>
+                {(o.vehicles || []).length > 0 && (
+                  <label className="small" style={{ display: "block", marginTop: ".4rem" }}>
+                    Kenderaan:
+                    <select
+                      disabled={busy || o.deadline_passed}
+                      value={o.vehicle_id || ""}
+                      onChange={(e) => setPrebetAvail(o, o.available !== false, e.target.value ? Number(e.target.value) : null)}
+                    >
+                      {(o.vehicles || []).map((v) => <option key={v.id} value={v.id}>{v.label || v.name}</option>)}
+                    </select>
+                  </label>
+                )}
+                {o.pickups?.length > 0 && (
+                  <div style={{ marginTop: ".6rem" }}>
+                    <b className="small">Senarai Penumpang ({o.pickups.length}):</b>
+                    {o.pickups.map((p, idx) => (
+                      <div key={idx} className="small muted">{idx + 1}. {p.name} ({p.checkpoint}) · {p.directions.map((x) => DIR[x]).join("+")}</div>
+                    ))}
+                  </div>
+                )}
+                {o.ticks && (
+                  <div className="actions" style={{ marginTop: ".5rem" }}>
+                    <button className={`btn small ${o.ticks.arrived_at ? "" : "ghost"}`} disabled={busy} onClick={() => tick(o, "arrived", !o.ticks.arrived_at)}>
+                      {o.ticks.arrived_at ? "✓ Dah Sampai" : "Tanda Dah Sampai"}
+                    </button>
+                    <button className={`btn small ${o.ticks.dropped_at ? "" : "ghost"}`} disabled={busy} onClick={() => tick(o, "dropped", !o.ticks.dropped_at)}>
+                      {o.ticks.dropped_at ? "✓ Dah Hantar" : "Tanda Dah Hantar"}
+                    </button>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </>
+      )}
+    </div>
+  );
+}

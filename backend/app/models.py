@@ -184,6 +184,7 @@ class TrainingSession(Base):
     gather_place: Mapped[str] = mapped_column(String(120), default="")   # tempat pergi tetap (kosong = ahli pilih)
     return_place: Mapped[str] = mapped_column(String(120), default="")   # tempat balik tetap (kosong = ahli pilih)
     return_same: Mapped[bool] = mapped_column(Boolean, default=False)    # balik ke tempat pergi tetap
+    destination: Mapped[str] = mapped_column(String(120), default="")    # destinasi aktiviti luar
     # Persatuan tanggung yuran pengangkutan (ahli tak bayar; persatuan serah kepada BKK, BKK bayar prebet)
     fee_by_assoc: Mapped[bool] = mapped_column(Boolean, default=False)
     assoc_settled: Mapped[bool] = mapped_column(Boolean, default=False)  # persatuan sudah serah kepada BKK
@@ -371,6 +372,18 @@ class PushSubscription(Base):
     p256dh: Mapped[str] = mapped_column(String(200))
     auth: Mapped[str] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ActivityAccess(Base):
+    """Ahli yang membuka pautan khas program luar (/program/:token)."""
+
+    __tablename__ = "activity_access"
+    __table_args__ = (UniqueConstraint("activity_group", "user_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    activity_group: Mapped[str] = mapped_column(String(32), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class Setting(Base):
