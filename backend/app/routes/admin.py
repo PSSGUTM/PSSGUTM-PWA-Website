@@ -1287,6 +1287,8 @@ def add_activity(data: ActivityIn, db: Session = Depends(get_db)):
 class ActivityEditIn(BaseModel):
     name: str = Field(min_length=2, max_length=40)
     destination: str = Field(default="", max_length=120)
+    go_date: date | None = None
+    return_date: date | None = None
     pickup_start: time
     pickup_end: time
     return_time: time
@@ -1294,25 +1296,43 @@ class ActivityEditIn(BaseModel):
 
 @router.put("/activities/{key}")
 def edit_activity(key: str, data: ActivityEditIn, db: Session = Depends(get_db)):
-    """Ubah nama, destinasi dan waktu bagi aktiviti luar."""
+    """Ubah nama, destinasi, tarikh dan waktu bagi aktiviti luar."""
     legs = _activity_groups(db).get(key)
     if not legs:
         raise HTTPException(404, "Aktiviti tak jumpa")
     name = data.name.strip()
     dest = (data.destination or "").strip()
+
+    def _move_date(sess, new_d):
+        if not new_d or sess.one_off_date == new_d:
+            return
+        old_d = sess.one_off_date
+        sess.one_off_date = new_d
+        sess.day_of_week = new_d.weekday()
+        ev = db.query(models.TrainingEvent).filter_by(session_id=sess.id, training_date=old_d).first()
+        if ev is not None:
+            ev.training_date = new_d
+        db.query(models.Booking).filter_by(session_id=sess.id, training_date=old_d).update({"training_date": new_d})
+
     for s in legs:
         if s.trip_only == "going":
             s.name = f"{name} (pergi)"
             s.pickup_start, s.pickup_end = data.pickup_start, data.pickup_end
             s.start_time, s.end_time = data.pickup_end, data.pickup_end
+            if data.go_date:
+                _move_date(s, data.go_date)
         elif s.trip_only == "returning":
             s.name = f"{name} (balik)"
             s.pickup_start, s.pickup_end = data.pickup_start, data.pickup_end
             s.start_time, s.end_time = data.return_time, data.return_time
+            if data.return_date:
+                _move_date(s, data.return_date)
         else:
             s.name = name
             s.pickup_start, s.pickup_end = data.pickup_start, data.pickup_end
             s.start_time, s.end_time = data.pickup_end, data.return_time
+            if data.go_date:
+                _move_date(s, data.go_date)
         s.destination = dest
     db.commit()
     return _group_out(key, _activity_groups(db)[key], db)
@@ -1675,6 +1695,9 @@ def add_holiday(data: HolidayIn, db: Session = Depends(get_db)):
     d = data.training_date
     affected = 0
     for ev in db.query(models.TrainingEvent).filter_by(training_date=d):
+        s = db.get(models.TrainingSession, ev.session_id)
+        if s and s.one_off_date is not None:
+            continue
         if ev.status == EventStatus.cancelled:
             continue
         rows = db.query(models.Booking).filter_by(training_date=d, session_id=ev.session_id).all()

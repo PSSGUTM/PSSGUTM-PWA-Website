@@ -42,8 +42,15 @@ export default function SeatMap() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    api.get("/admin/dashboard").then((e) => {
-      const ok = e.filter((x) => x.status !== "cancelled");
+    Promise.all([
+      api.get("/admin/dashboard"),
+      api.get("/admin/activities").catch(() => []),
+    ]).then(([e, acts]) => {
+      const ext = (acts || []).flatMap((a) =>
+        (a.events || []).map((ev) => ({ ...ev, session_name: `📌 ${a.name}` }))
+      );
+      const ok = [...e, ...ext].filter((x) => x.status !== "cancelled");
+      ok.sort((a, b) => String(a.training_date).localeCompare(String(b.training_date)));
       setEvents(ok);
       if (ok[0]) setEid(String(ok[0].event_id));
     }).catch((e) => toast(e.message, "bad"));

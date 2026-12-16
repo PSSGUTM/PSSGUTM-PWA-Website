@@ -741,6 +741,8 @@ function Activities() {
       await api.put(`/admin/activities/${edit.id}`, {
         name: edit.name,
         destination: edit.destination || "",
+        go_date: edit.go_date || null,
+        return_date: edit.return_date || null,
         pickup_start: edit.pickup_start,
         pickup_end: edit.pickup_end,
         return_time: edit.return_time,
@@ -792,7 +794,7 @@ function Activities() {
     const motor = ask("Harga motosikal seorang (RM; lalai 3)", a.motor_price ?? 3); if (motor === undefined) return;
     const km = ask("Jarak aktiviti (km; kosong = tak dihad)", a.km); if (km === undefined) return;
     const mmax = ask("Motosikal dibenarkan jika jarak tak melebihi (km; lalai 10)", a.motor_max_km ?? 10); if (mmax === undefined) return;
-    const fee = ask("Yuran tetap seorang jika harga sekenderaan kosong (RM; 0 = percuma)", a.fee); if (fee === undefined) return;
+    const fee = ask("Yuran seorang (RM) — jika tidak guna harga sekenderaan (isi 0 jika percuma)", a.fee); if (fee === undefined) return;
     api.put(`/admin/activities/${a.id}/fee`, { fee: fee ?? 0, km, motor_max_km: mmax, car_price: car, motor_price: motor }).then(load).catch(fail);
   };
 
@@ -869,6 +871,12 @@ function Activities() {
           <label className="small">Nama program<input required maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
           <label className="small">Destinasi<input maxLength={120} placeholder="cth: Dewan Sultan Iskandar / Pantai Desaru" value={edit.destination || ""} onChange={(e) => setEdit({ ...edit, destination: e.target.value })} /></label>
           <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap" }}>
+            <label className="small" style={{ flex: "1 1 130px" }}>Tarikh pergi<input type="date" required value={edit.go_date || ""} onChange={(e) => setEdit({ ...edit, go_date: e.target.value })} /></label>
+            {edit.return_date !== edit.go_date && (
+              <label className="small" style={{ flex: "1 1 130px" }}>Tarikh balik<input type="date" required min={edit.go_date || undefined} value={edit.return_date || ""} onChange={(e) => setEdit({ ...edit, return_date: e.target.value })} /></label>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap" }}>
             <label className="small" style={{ flex: "1 1 110px" }}>Pickup dari<input type="time" required value={edit.pickup_start} onChange={(e) => setEdit({ ...edit, pickup_start: e.target.value })} /></label>
             <label className="small" style={{ flex: "1 1 110px" }}>Pickup hingga<input type="time" required value={edit.pickup_end} onChange={(e) => setEdit({ ...edit, pickup_end: e.target.value })} /></label>
             <label className="small" style={{ flex: "1 1 110px" }}>Balik bermula<input type="time" required value={edit.return_time} onChange={(e) => setEdit({ ...edit, return_time: e.target.value })} /></label>
@@ -905,7 +913,7 @@ function Activities() {
           <input type="number" min="0" step="0.5" value={f.motor_max_km} onChange={(e) => setF({ ...f, motor_max_km: e.target.value })} /></label>
         <label className="small muted">Harga motosikal seorang (RM). Lalai RM3
           <input type="number" min="0" step="0.5" value={f.motor_price} onChange={(e) => setF({ ...f, motor_price: e.target.value })} /></label>
-        <label className="small muted">Yuran tetap seorang (RM), kaedah ringkas bila harga sekenderaan kosong. 0 = percuma.
+        <label className="small muted">Yuran seorang (RM) — jika tidak guna harga sekenderaan (isi 0 jika percuma).
           <input type="number" min="0" max="200" step="0.5" value={f.fee} onChange={(e) => setF({ ...f, fee: e.target.value })} /></label>
         <button className="btn">Tambah Program Luar</button>
       </form>

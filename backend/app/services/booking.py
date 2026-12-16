@@ -718,7 +718,7 @@ def prebet_dates(db: Session, today: date | None = None, days: int | None = None
     out = []
     n_days = (config.BOOK_DAYS_AHEAD if days is None else days) + (today - start).days
     for d, s in upcoming_dates(db, start, days=n_days):
-        if is_holiday(db, d):
+        if is_holiday(db, d) and s.one_off_date is None:
             continue
         ev = db.query(models.TrainingEvent).filter_by(session_id=s.id, training_date=d).first()
         if ev is not None and ev.status == EventStatus.cancelled:
@@ -1438,7 +1438,7 @@ def book_date(db: Session, user: models.User, d: date, session_id: int, going: b
     if s is None or not s.active or not any(
             x == d and y.id == s.id for x, y in upcoming_dates(db, today_my(), days=config.BOOK_DAYS_AHEAD)):
         raise ValueError("Tarikh latihan tak sah")
-    if (going or returning) and is_holiday(db, d):
+    if (going or returning) and s.one_off_date is None and is_holiday(db, d):
         raise ValueError(f"{fmt_date(d)} cuti ({holiday_note(db, d)}): tiada pengangkutan")
     if not by_admin and member_closed(d):
         raise ValueError(f"Pilihan ditutup pada {fmt12(_hm(config.CUTOFF_TIME))} hari latihan. Sila hubungi BKK jika ada perubahan.")
