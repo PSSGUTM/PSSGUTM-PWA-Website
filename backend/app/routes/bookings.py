@@ -40,10 +40,7 @@ def _bookings_out(db: Session, user: models.User, rows: list[models.Booking],
     grouped: dict[date, dict] = {}
     for b in rows:
         s = sessions[b.session_id]
-        if only_activity_group is None:
-            if s.one_off_date is not None:
-                continue
-        elif s.activity_group != only_activity_group:
+        if only_activity_group is not None and s.activity_group != only_activity_group:
             continue
         ev = svc.event_on(db, b.training_date)
         venue = venues.get(ev.venue_id) if ev and ev.venue_id else None

@@ -1345,14 +1345,19 @@ def date_options(db: Session, user: models.User) -> list[dict]:
     today, now = today_my(), now_my()
     el, act = eligibility(db, user), eligibility(db, user, activity=True)
     prefs = {p.session_id: p for p in db.query(models.Preference).filter_by(user_id=user.id)}
+    access_keys = {a.activity_group for a in db.query(models.ActivityAccess).filter_by(user_id=user.id).all()}
+    booked_sids = {b.session_id for b in db.query(models.Booking).filter_by(user_id=user.id).all()}
     out = []
     for d, s in upcoming_dates(db, today, days=config.BOOK_DAYS_AHEAD):
+        if s.one_off_date is not None:
+            if s.activity_group not in access_keys and s.id not in booked_sids:
+                continue
         ev = db.query(models.TrainingEvent).filter_by(session_id=s.id, training_date=d).first()
         ev_status = ev.status.value if ev else "open"
         if ev_status == "cancelled" or _session_over(d, s, now):
             continue
         e = act if s.one_off_date else el
-        hol = holiday_note(db, d)
+        hol = holiday_note(db, d) if s.one_off_date is None else None
         if hol:
             e = {**e, "eligible": False, "reason": f"🌴 {hol}: tiada pengangkutan pada tarikh ini."}
         rows = {b.direction.value: b for b in db.query(models.Booking).filter_by(
@@ -1438,6 +1443,15 @@ def book_date(db: Session, user: models.User, d: date, session_id: int, going: b
     if s is None or not s.active or not any(
             x == d and y.id == s.id for x, y in upcoming_dates(db, today_my(), days=config.BOOK_DAYS_AHEAD)):
         raise ValueError("Tarikh latihan tak sah")
+    if s.one_off_date is not None and not by_admin:
+        has_access = db.query(models.ActivityAccess).filter_by(
+            activity_group=s.activity_group, user_id=user.id
+        ).first() is not None
+        has_booking = db.query(models.Booking).filter_by(
+            user_id=user.id, training_date=d, session_id=s.id
+        ).first() is not None
+        if not has_access and not has_booking:
+            raise ValueError("Aktiviti luar ini hanya boleh ditempah melalui pautan khas daripada BKK.")
     if (going or returning) and s.one_off_date is None and is_holiday(db, d):
         raise ValueError(f"{fmt_date(d)} cuti ({holiday_note(db, d)}): tiada pengangkutan")
     if not by_admin and member_closed(d):

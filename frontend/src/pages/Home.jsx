@@ -70,7 +70,7 @@ function Day({ day, reload, info }) {
         <Badge map={EVENT} k={day.event_status} />
       </div>
       {day.is_activity
-        ? <p className="muted">📌 Aktiviti luar jadual</p>
+        ? <p className="muted">📌 {day.session_name?.replace(" (pergi)", "") || "Aktiviti luar jadual"}{day.destination ? ` · 🎯 ${day.destination}` : ""}</p>
         : <p className="muted">Latihan {fmtTime(day.start_time)} – {fmtTime(day.end_time)}{day.venue ? ` · ${day.venue}` : " · tempat akan dimaklumkan"}</p>}
 
       {hasConfirmed && (
