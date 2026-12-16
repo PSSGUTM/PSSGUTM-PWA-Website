@@ -188,9 +188,9 @@ export default function ProgramLuar() {
           {prog.fee_by_assoc
             ? "🏛️ Yuran pengangkutan ditanggung persatuan"
             : prog.car_price != null
-              ? `💰 Anggaran RM${Math.ceil(Number(prog.car_price) / 4).toFixed(2)} seorang (Kereta RM${Number(prog.car_price).toFixed(2)} ÷ kapasiti)${prog.motor_price != null ? ` · Motosikal RM${Number(prog.motor_price).toFixed(2)}` : ""}`
+              ? `💰 Yuran ahli: Kereta RM${Math.ceil(Number(prog.car_price) / 4).toFixed(2)} · Motosikal RM${Number(prog.motor_price ?? 3).toFixed(2)}`
               : prog.fee > 0
-                ? `💰 Yuran: RM${Number(prog.fee).toFixed(2)} seorang`
+                ? `💰 Yuran ahli: RM${Number(prog.fee).toFixed(2)} seorang`
                 : "🆓 Percuma"}
         </p>
       </section>
@@ -296,6 +296,13 @@ export default function ProgramLuar() {
       {prog.is_prebet && (
         <>
           <h3>🚗 Tugasan Prebet</h3>
+          {(prog.car_price != null || prog.fee > 0) && (
+            <p className="small muted" style={{ margin: "-.2rem 0 .6rem" }}>
+              {prog.car_price != null
+                ? `💰 Bayaran ke prebet: Kereta RM${Number(prog.car_price).toFixed(2)} · Motosikal RM${Number(prog.motor_price ?? 3).toFixed(2)}`
+                : `💰 Bayaran ke prebet: RM${Number(prog.fee).toFixed(2)} setiap penumpang`}
+            </p>
+          )}
           {(prog.prebet_days || []).map((o) => {
             const confirmed = o.available === true;
             const declined = o.available === false;
