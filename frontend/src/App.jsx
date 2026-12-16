@@ -168,6 +168,7 @@ export default function App() {
         <Route path="/hadir/:token" element={F("Kehadiran", <Hadir />)} />
         <Route path="/simpanan" element={F("Simpanan Barang", <Simpanan />)} />
         <Route path="/aktiviti-luar" element={F("Aktiviti Luar", <ProgramLuarList />)} />
+        <Route path="/program/:token" element={F("Aktiviti Luar", <ProgramLuar />)} />
         <Route path="/kewangan" element={F("Status Kewangan", <StatusKewangan />)} />
         <Route path="/merchandise" element={F("Merchandise BKU", <MerchandiseBKU />)} />
         <Route path="/bku" element={F("Merchandise BKU", <MerchandiseBKU />)} />
@@ -193,7 +194,6 @@ export default function App() {
             <Routes>
               <Route path="/transport" element={user.role === "driver" ? <Prebet user={user} /> : user.role === "admin" ? adminEl : <Home user={user} />} />
               <Route path="/penumpang" element={<Home user={user} />} />
-              <Route path="/program/:token" element={<ProgramLuar />} />
               <Route path="/profil" element={<Setup onProfile={onProfile} />} />
               <Route path="/setup" element={<Navigate to="/profil" replace />} />
               <Route path="/driver" element={<Driver />} />

@@ -134,9 +134,15 @@ export default function ProgramLuar() {
 
   return (
     <div>
-      <section className="card" style={{ borderColor: "var(--accent, #d4a94e)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ".6rem" }}>
+        <span className="chip" style={{ background: "rgba(212,169,78,0.18)", color: "var(--accent, #d4a94e)", fontWeight: 700 }}>
+          📌 TAB AKTIVITI LUAR (PAUTAN KHAS)
+        </span>
+        <Link to="/aktiviti-luar" className="small link">Semua Program Saya →</Link>
+      </div>
+      <section className="card" style={{ borderColor: "var(--accent, #d4a94e)", background: "linear-gradient(135deg, rgba(107,31,31,0.22), rgba(212,169,78,0.08))" }}>
         <div className="small muted" style={{ letterSpacing: ".06em", textTransform: "uppercase", fontWeight: 700, color: "var(--accent)" }}>
-          📌 Program / Aktiviti Luar
+          Program / Aktiviti Luar (Asing daripada Latihan Rasmi)
         </div>
         <h2 style={{ margin: ".25rem 0 .4rem" }}>{prog.name}</h2>
         {prog.destination && (
