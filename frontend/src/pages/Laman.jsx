@@ -72,6 +72,8 @@ export function Simpanan() {
   const [rows, setRows] = useState(null);
   const [bitPhone, setBitPhone] = useState("0192278390");
   const [canManage, setCan] = useState(false);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
   useEffect(() => {
     api.get("/persatuan/inventory/list").then((res) => {
       if (Array.isArray(res)) {
@@ -85,6 +87,13 @@ export function Simpanan() {
   }, []);
   if (!rows) return <p className="muted">Memuatkan…</p>;
   const cleanBitPhone = (bitPhone || "0192278390").replace(/\D/g, "").replace(/^6/, "");
+  const cats = ["Semua", ...Array.from(new Set(rows.map((x) => x.category).filter(Boolean)))];
+  const kw = q.trim().toLowerCase();
+  const filtered = rows.filter((i) => {
+    if (cat && cat !== "Semua" && i.category !== cat) return false;
+    if (!kw) return true;
+    return [i.name, i.category, i.note].some((v) => (v || "").toLowerCase().includes(kw));
+  });
   return (
     <div>
       <div className="card" style={{ background: "rgba(212,169,78,0.08)", border: "1px solid rgba(212,169,78,0.3)", marginBottom: "1rem" }}>
@@ -105,11 +114,39 @@ export function Simpanan() {
         </div>
       </div>
 
-      <div className="note small" style={{ marginBottom: "1rem" }}>
+      <div className="note small" style={{ marginBottom: ".75rem" }}>
         Senarai alatan dan stok simpanan persatuan.{canManage && <> <Link to="/persatuan">Urus inventori</Link></>}
       </div>
-      {rows.length === 0 && <p className="muted">Belum ada barang didaftarkan.</p>}
-      {rows.map((i) => (
+
+      <div style={{ marginBottom: ".75rem" }}>
+        <input
+          type="search"
+          placeholder="🔍 Cari nama barang, kategori atau catatan..."
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {cats.length > 1 && (
+          <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap", marginTop: ".5rem" }}>
+            {cats.map((c) => {
+              const active = (cat || "Semua") === c;
+              return (
+                <button
+                  key={c}
+                  type="button"
+                  className={`chip ${active ? "on" : ""}`}
+                  style={{ cursor: "pointer", border: active ? "1px solid var(--accent)" : "1px solid var(--line)", background: active ? "rgba(212,169,78,0.2)" : "transparent", color: "inherit" }}
+                  onClick={() => setCat(c === "Semua" ? "" : c)}
+                >
+                  {c}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {filtered.length === 0 && <p className="muted">{rows.length === 0 ? "Belum ada barang didaftarkan." : "Tiada barang sepadan dengan carian."}</p>}
+      {filtered.map((i) => (
         <div className="card" key={i.id} style={{ display: "flex", gap: ".8rem", alignItems: "center" }}>
           {i.image ? (
             <img src={imgUrl(i.image)} alt={i.name} style={{ width: 60, height: 60, borderRadius: 10, objectFit: "cover", flexShrink: 0, border: "1px solid var(--line)" }} />

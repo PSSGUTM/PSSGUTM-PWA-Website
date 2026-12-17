@@ -772,6 +772,7 @@ function Inventori() {
   const [bitPhone, setBitPhone] = useState("0192278390");
   const [nf, setNf] = useState({ name: "", category: "", total: 1, note: "", active: true });
   const [lend, setLend] = useState(null);   // item
+  const [editItem, setEditItem] = useState(null);
   const fileRefs = useRef({});
   const reload = () => { loadItems(); loadLoans(); };
   const photo = async (name) => window.open(await api.blobUrl(`/persatuan/inventory/photo/${name}`), "_blank");
@@ -841,31 +842,62 @@ function Inventori() {
       <div className="card">
         <h3>Barang</h3>
         {items.map((i) => (
-          <div key={i.id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: ".6rem", padding: ".7rem 0", borderBottom: "1px solid var(--line)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: ".6rem", flex: "1 1 200px", minWidth: 0 }}>
-              {i.image ? (
-                <img src={imgUrl(i.image)} alt="" style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", flexShrink: 0, border: "1px solid var(--line)" }} />
-              ) : (
-                <div style={{ width: 44, height: 44, borderRadius: 8, background: "rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "1.2rem" }}>📦</div>
-              )}
-              <div style={{ minWidth: 0 }}>
-                <b>{i.name}</b> {i.category && <span className="chip">{i.category}</span>}{!i.active && <span className="badge bad">Tidak aktif</span>}<br />
-                <span className="small muted">Baki ada: <strong style={{ color: "var(--primary)" }}>{i.available}</strong> / {i.total} unit</span>
+          <div key={i.id} style={{ padding: ".7rem 0", borderBottom: "1px solid var(--line)" }}>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: ".6rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: ".6rem", flex: "1 1 200px", minWidth: 0 }}>
+                {i.image ? (
+                  <img src={imgUrl(i.image)} alt="" style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", flexShrink: 0, border: "1px solid var(--line)" }} />
+                ) : (
+                  <div style={{ width: 44, height: 44, borderRadius: 8, background: "rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "1.2rem" }}>📦</div>
+                )}
+                <div style={{ minWidth: 0 }}>
+                  <b>{i.name}</b> {i.category && <span className="chip">{i.category}</span>}{!i.active && <span className="badge bad">Tidak aktif</span>}<br />
+                  <span className="small muted">
+                    Baki ada: <strong style={{ color: "var(--primary)" }}>{i.available}</strong> / {i.total} unit{i.note ? ` · ${i.note}` : ""}
+                  </span>
+                </div>
+              </div>
+              <div className="seg" style={{ flexShrink: 0, flexWrap: "wrap", marginLeft: "auto" }}>
+                <button disabled={!i.active || i.available < 1} onClick={() => setLend(i)}>Pinjam</button>
+                <button onClick={() => setEditItem({ ...i })}>✏️ Edit</button>
+                <input type="file" accept="image/*" style={{ display: "none" }} ref={(el) => (fileRefs.current[i.id] = el)} onChange={(e) => uploadItemPhoto(i.id, e)} />
+                <button onClick={() => fileRefs.current[i.id]?.click()}>{i.image ? "📷 Tukar" : "📷 Gambar"}</button>
+                {i.image && <button onClick={() => deleteItemPhoto(i.id)} title="Padam gambar">🗑️</button>}
+                <button onClick={() => api.put(`/persatuan/inventory/items/${i.id}`, { ...i, active: !i.active }).then(reload).catch(fail)}>{i.active ? "Henti" : "Aktif"}</button>
               </div>
             </div>
-            <div className="seg" style={{ flexShrink: 0, flexWrap: "wrap", marginLeft: "auto" }}>
-              <button disabled={!i.active || i.available < 1} onClick={() => setLend(i)}>Pinjam</button>
-              <button onClick={() => { const t = prompt("Jumlah baharu", i.total); if (t !== null && !isNaN(+t)) api.put(`/persatuan/inventory/items/${i.id}`, { ...i, total: Number(t) }).then(reload).catch(fail); }}>Jumlah</button>
-              <input type="file" accept="image/*" style={{ display: "none" }} ref={(el) => (fileRefs.current[i.id] = el)} onChange={(e) => uploadItemPhoto(i.id, e)} />
-              <button onClick={() => fileRefs.current[i.id]?.click()}>{i.image ? "📷 Tukar" : "📷 Gambar"}</button>
-              {i.image && <button onClick={() => deleteItemPhoto(i.id)} title="Padam gambar">🗑️</button>}
-              <button onClick={() => api.put(`/persatuan/inventory/items/${i.id}`, { ...i, active: !i.active }).then(reload).catch(fail)}>{i.active ? "Henti" : "Aktif"}</button>
-            </div>
+            {editItem?.id === i.id && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  api.put(`/persatuan/inventory/items/${editItem.id}`, {
+                    name: editItem.name,
+                    category: editItem.category || "",
+                    total: Number(editItem.total || 0),
+                    note: editItem.note || "",
+                    active: editItem.active,
+                  }).then(() => { setEditItem(null); reload(); toast("Maklumat barang dikemas kini ✅"); }).catch(fail);
+                }}
+                style={{ marginTop: ".6rem", padding: ".6rem", borderRadius: 8, background: "rgba(255,255,255,0.03)", border: "1px solid var(--accent)" }}
+              >
+                <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap" }}>
+                  <input style={{ flex: "1 1 160px" }} placeholder="Nama barang" required value={editItem.name} onChange={(e) => setEditItem({ ...editItem, name: e.target.value })} />
+                  <input style={{ flex: "1 1 120px" }} placeholder="Kategori" value={editItem.category || ""} onChange={(e) => setEditItem({ ...editItem, category: e.target.value })} />
+                  <input style={{ width: 90 }} type="number" min="0" placeholder="Jumlah" required value={editItem.total} onChange={(e) => setEditItem({ ...editItem, total: e.target.value })} />
+                </div>
+                <input style={{ marginTop: ".4rem" }} placeholder="Catatan (pilihan)" value={editItem.note || ""} onChange={(e) => setEditItem({ ...editItem, note: e.target.value })} />
+                <div className="actions" style={{ marginTop: ".4rem" }}>
+                  <button className="btn small">Simpan</button>
+                  <button type="button" className="btn ghost small" onClick={() => setEditItem(null)}>Batal</button>
+                </div>
+              </form>
+            )}
           </div>
         ))}
         <form onSubmit={(e) => { e.preventDefault(); api.post("/persatuan/inventory/items", { ...nf, total: Number(nf.total) }).then(() => { setNf({ name: "", category: "", total: 1, note: "", active: true }); reload(); toast("Barang ditambah"); }).catch(fail); }}>
           <input placeholder="Nama barang baharu" required value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} />
           <input placeholder="Kategori (pilihan)" value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} />
+          <input placeholder="Catatan (pilihan)" value={nf.note} onChange={(e) => setNf({ ...nf, note: e.target.value })} />
           <input type="number" min="0" value={nf.total} onChange={(e) => setNf({ ...nf, total: e.target.value })} />
           <button className="btn">Tambah barang</button>
         </form>
