@@ -82,32 +82,11 @@ function Ahli() {
           {[["", "Semua Kategori"], ["true", "Ahli Aktif"], ["false", "Ahli Bersekutu"]].map(([k, l]) => <button key={k} className={activeFilter === k ? "on" : ""} onClick={() => setActiveFilter(k)}>{l}</button>)}
         </div>
         <p className="small muted">{res ? `${res.total} rekod, disusun A hingga Z` : "…"}</p>
-        <button className="btn ghost" onClick={() => setEdit({ ...EMPTY })}>+ Tambah ahli baharu</button>
+        <button className="btn ghost" onClick={() => setEdit(edit && !edit.id ? null : { ...EMPTY })}>
+          {edit && !edit.id ? "Tutup borang" : "+ Tambah ahli baharu"}
+        </button>
       </div>
-      {res?.items.map((p) => (
-        <div className="card" key={p.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".6rem" }}>
-          <div style={{ flex: "1 1 200px", minWidth: 0, cursor: "pointer" }} onClick={() => setEdit({ ...EMPTY, ...p, belt_id: p.belt_id || "", study_end: p.study_end || "", belt_date: p.belt_date || "" })}>
-            <b>{p.name}</b>{" "}
-            <span className={`badge ${p.active ? "ok" : "warn"}`}>{p.active ? "Ahli Aktif" : "Ahli Bersekutu"}</span>{" "}
-            {p.due && <span className="badge bad">Tamat pengajian</span>}<br />
-            <span className="small muted">{p.member_no} · {p.kind === "SG" ? `Ahli · ${p.belt || "tiada bengkung"}` : "Alumni"} · {p.email}</span>
-          </div>
-          <div style={{ flexShrink: 0, display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
-            <button className="btn ghost small" onClick={() => toggleActive(p)}>
-              {p.active ? "Set Bersekutu" : "Set Aktif"}
-            </button>
-            {p.kind === "SG" && p.email && !p.email.endsWith("@pssgutm.local") && (
-              <button className="btn ghost small" onClick={() => setReassign(p)} title="Pindah akaun ke no ahli baharu">
-                🔄 Pindah No Ahli
-              </button>
-            )}
-            <button className="btn ghost small" onClick={() => setEdit({ ...EMPTY, ...p, belt_id: p.belt_id || "", study_end: p.study_end || "", belt_date: p.belt_date || "" })}>
-              Ubah
-            </button>
-          </div>
-        </div>
-      ))}
-      {edit && (
+      {edit && !edit.id && (
         <PersonForm
           init={edit}
           belts={belts || []}
@@ -117,6 +96,41 @@ function Ahli() {
           onReassign={(p) => { setEdit(null); setReassign(p); }}
         />
       )}
+      {res?.items.map((p) => (
+        <div key={p.id}>
+          <div className="card" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".6rem" }}>
+            <div style={{ flex: "1 1 200px", minWidth: 0, cursor: "pointer" }} onClick={() => setEdit({ ...EMPTY, ...p, belt_id: p.belt_id || "", study_end: p.study_end || "", belt_date: p.belt_date || "" })}>
+              <b>{p.name}</b>{" "}
+              <span className={`badge ${p.active ? "ok" : "warn"}`}>{p.active ? "Ahli Aktif" : "Ahli Bersekutu"}</span>{" "}
+              {p.due && <span className="badge bad">Tamat pengajian</span>}<br />
+              <span className="small muted">{p.member_no} · {p.kind === "SG" ? `Ahli · ${p.belt || "tiada bengkung"}` : "Alumni"} · {p.email}</span>
+            </div>
+            <div style={{ flexShrink: 0, display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
+              <button className="btn ghost small" onClick={() => toggleActive(p)}>
+                {p.active ? "Set Bersekutu" : "Set Aktif"}
+              </button>
+              {p.kind === "SG" && p.email && !p.email.endsWith("@pssgutm.local") && (
+                <button className="btn ghost small" onClick={() => setReassign(p)} title="Pindah akaun ke no ahli baharu">
+                  🔄 Pindah No Ahli
+                </button>
+              )}
+              <button className="btn ghost small" onClick={() => setEdit({ ...EMPTY, ...p, belt_id: p.belt_id || "", study_end: p.study_end || "", belt_date: p.belt_date || "" })}>
+                Ubah
+              </button>
+            </div>
+          </div>
+          {edit && edit.id === p.id && (
+            <PersonForm
+              init={edit}
+              belts={belts || []}
+              onClose={() => setEdit(null)}
+              onSaved={() => { setEdit(null); load(); toast("Disimpan"); }}
+              onDeleted={() => { setEdit(null); load(); toast("Rekod dipadam"); }}
+              onReassign={(per) => { setEdit(null); setReassign(per); }}
+            />
+          )}
+        </div>
+      ))}
       {reassign && (
         <ReassignModal
           person={reassign}
