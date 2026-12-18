@@ -56,6 +56,7 @@ export default function Beranda() {
   const byKey = (k) => DESTS.find((d) => d.key === k);
   const ann = data?.announcements || [];
   const wel = data?.welfare?.[0];
+  const evs = data?.events || [];
   return (
     <div className="fr-home">
       {incomplete && (
@@ -102,6 +103,20 @@ export default function Beranda() {
             <b>{wel.title}</b>
           </Link>
         ) : <div className="fr-banner empty">{data ? "Belum ada kandungan." : ""}</div>}
+      </section>
+
+      <section>
+        <div className="fr-sec-head">
+          <div><h2>{data?.titles?.event || "Event"}</h2><p className="small muted">Acara &amp; program persatuan</p></div>
+          <Link className="btn ghost" to="/event">Lihat semua</Link>
+        </div>
+        {data && evs.length === 0 && <p className="muted small">Belum ada event.</p>}
+        {evs.map((ev) => (
+          <Link to={`/event/${ev.id}`} className="fr-news" key={ev.id}>
+            <div className="fr-news-img" style={ev.image ? { backgroundImage: `url(${imgUrl(ev.image)})` } : null}>{!ev.image && <small>EVENT</small>}</div>
+            <div><b>{ev.title}</b><small>{fmtDate(ev.date)}</small></div>
+          </Link>
+        ))}
       </section>
     </div>
   );
