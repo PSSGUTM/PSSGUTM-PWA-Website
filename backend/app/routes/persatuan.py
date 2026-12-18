@@ -2656,9 +2656,15 @@ def edit_fee(fid: int, data: FeeIn, db: Session = Depends(get_db)):
 
 
 @router.delete("/fees/{fid}", dependencies=[Depends(need("can_finance"))])
-def delete_fee(fid: int, db: Session = Depends(get_db)):
-    if db.query(AssocCharge).filter_by(fee_id=fid).count():
+def delete_fee(fid: int, force: bool = False, db: Session = Depends(get_db)):
+    cnt = db.query(AssocCharge).filter_by(fee_id=fid).count()
+    if cnt and not force:
         raise HTTPException(400, "Masih ada caj ahli di bawah yuran ini. Padam semua caj terlebih dahulu.")
+    if cnt and force:
+        db.query(AssocCharge).filter_by(fee_id=fid).delete(synchronize_session=False)
+    meta = db.get(models.Setting, f"assoc_fee_meta:{fid}")
+    if meta:
+        db.delete(meta)
     f = db.get(AssocFee, fid)
     if f:
         db.delete(f)
@@ -2670,11 +2676,12 @@ class AssignFeeIn(BaseModel):
     person_ids: list[int] = []
     all_active: bool = False
     target: str = ""  # all_sg | aktif | bersekutu | mt_biro
+    intakes: list[str] = []
 
 
 @router.post("/fees/{fid}/assign", dependencies=[Depends(need("can_finance"))])
 def assign_fee(fid: int, data: AssignFeeIn, db: Session = Depends(get_db)):
-    """Kenakan yuran kepada ahli (mengikut kategori ahli atau pilihan tertentu)."""
+    """Kenakan yuran kepada ahli (mengikut kategori ahli / sesi intake atau pilihan tertentu)."""
     f = db.get(AssocFee, fid)
     if not f:
         raise HTTPException(404, "Yuran tak jumpa")
@@ -2685,6 +2692,9 @@ def assign_fee(fid: int, data: AssignFeeIn, db: Session = Depends(get_db)):
         ).all()
     }
     people_map = {p.id: p for p in db.query(Person).filter_by(kind="SG").all()}
+    if data.intakes:
+        allowed_intakes = {s.strip() for s in data.intakes if s.strip()}
+        people_map = {pid: p for pid, p in people_map.items() if (p.intake or "").strip() in allowed_intakes}
     target = data.target or ("aktif" if data.all_active else "")
     if target == "all_sg":
         ids = list(people_map.keys())
@@ -2748,6 +2758,8 @@ def charge_status(cid: int, data: ChargeActionIn, user: models.User = Depends(ge
         c.verified_at = None
         c.paid_at = None
         c.reject_reason = ""
+        if c.payment_note == "Dikecualikan":
+            c.payment_note = ""
     elif data.status == "rejected":
         c.reject_reason = data.note
         c.verified_by = user.id
@@ -2805,6 +2817,7 @@ def list_charges(fee_id: int | None = None, person_id: int | None = None,
         cat = _person_fee_category(db, p, mt_biro_ids) if p else "aktif"
         out.append({"id": c.id, "fee_id": c.fee_id, "person_id": c.person_id,
                      "person_name": p.name if p else "-", "member_no": p.member_no if p else "-",
+                     "intake": p.intake if p else "",
                      "category": cat,
                      "title": c.title, "session": c.session, "amount": c.amount,
                      "status": c.status, "receipt_file": bool(c.receipt_file),

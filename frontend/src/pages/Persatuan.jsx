@@ -1179,11 +1179,15 @@ function Kewangan() {
   const qrInputRef = useRef(null);
   const [filterFee, setFilterFee] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
+  const [filterIntake, setFilterIntake] = useState("");
+  const [filterCat, setFilterCat] = useState("");
+  const [intakesList, setIntakesList] = useState([]);
+  const [assignIntakes, setAssignIntakes] = useState([]);
   const [q, setQ] = useState("");
   const blankFee = {
     title: "", session: "", amount: "", description: "", due_date: "", active: true,
     by_category: false, amount_aktif: "", amount_bersekutu: "", amount_mt_biro: "",
-    pay_mode: "app", gform_url: "", auto_assign: "all_sg",
+    pay_mode: "app", gform_url: "", auto_assign: "all_sg", auto_intakes: [],
   };
   const [editFee, setEditFee] = useState(null);
   const [nf, setNf] = useState(blankFee);
@@ -1211,7 +1215,10 @@ function Kewangan() {
   };
 
   useEffect(() => { loadCharges(); }, [filterFee, filterStatus]);
-  useEffect(() => { loadPayInfo(); }, []);
+  useEffect(() => {
+    loadPayInfo();
+    api.get("/persatuan/directory?kind=SG&limit=1").then((r) => setIntakesList(r.sessions || [])).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!assignModal || searchP.length < 2) { setFoundP([]); return; }
@@ -1266,7 +1273,7 @@ function Kewangan() {
       const created = await api.post("/persatuan/fees", feePayload(nf));
       let msg = "Jenis yuran ditambah ✅";
       if (nf.auto_assign && created?.id) {
-        const res = await api.post(`/persatuan/fees/${created.id}/assign`, { target: nf.auto_assign });
+        const res = await api.post(`/persatuan/fees/${created.id}/assign`, { target: nf.auto_assign, intakes: nf.auto_intakes || [] });
         msg = `Yuran dicipta & dikenakan kepada ${res.added} ahli ✅`;
       }
       setNf(blankFee);
@@ -1286,9 +1293,10 @@ function Kewangan() {
   };
 
   const assignTarget = async (fee, target, label) => {
-    if (!confirm(`Kenakan "${fee.title}" kepada ${label}?`)) return;
+    const sesNote = assignIntakes.length > 0 ? ` (sesi ${assignIntakes.join(", ")})` : " (semua sesi)";
+    if (!confirm(`Kenakan "${fee.title}" kepada ${label}${sesNote}?`)) return;
     try {
-      const res = await api.post(`/persatuan/fees/${fee.id}/assign`, { target });
+      const res = await api.post(`/persatuan/fees/${fee.id}/assign`, { target, intakes: assignIntakes });
       toast(`Dikenakan kepada ${res.added} ahli ✅`);
       reloadAll();
     } catch (e) { fail(e); }
@@ -1307,16 +1315,18 @@ function Kewangan() {
   };
 
   const delFee = async (fee) => {
-    if (!confirm(`Padam jenis yuran "${fee.title}"?`)) return;
+    if (!confirm(`Padam jenis yuran "${fee.title}" BESERTA semua rekod caj ahli di bawahnya?`)) return;
     try {
-      await api.del(`/persatuan/fees/${fee.id}`);
-      toast("Yuran dipadam");
+      await api.del(`/persatuan/fees/${fee.id}?force=true`);
+      toast("Yuran dan semua caj berkaitan dipadam");
       reloadAll();
     } catch (e) { fail(e); }
   };
 
   const pendingList = (charges || []).filter((c) => c.status === "pending");
   const filteredCharges = (charges || []).filter((c) => {
+    if (filterIntake && (c.intake || "") !== filterIntake) return false;
+    if (filterCat && (c.category || "") !== filterCat) return false;
     if (!q.trim()) return true;
     const ql = q.toLowerCase();
     return (c.person_name || "").toLowerCase().includes(ql) || (c.member_no || "").toLowerCase().includes(ql) || (c.title || "").toLowerCase().includes(ql);
@@ -1522,12 +1532,70 @@ function Kewangan() {
                   <option value="">Jangan kenakan lagi (saya pilih nanti)</option>
                 </select>
               </label>
+              {nf.auto_assign && intakesList.length > 0 && (
+                <div className="small" style={{ marginTop: ".35rem" }}>
+                  <span className="muted">Sesi ahli dikenakan:</span>
+                  <div style={{ display: "flex", gap: ".35rem", flexWrap: "wrap", marginTop: ".25rem" }}>
+                    <button
+                      type="button"
+                      className={`chip ${nf.auto_intakes.length === 0 ? "on" : ""}`}
+                      style={{ cursor: "pointer", border: nf.auto_intakes.length === 0 ? "1px solid var(--accent)" : "1px solid var(--line)", background: nf.auto_intakes.length === 0 ? "rgba(212,169,78,0.2)" : "transparent", color: "inherit" }}
+                      onClick={() => setNf({ ...nf, auto_intakes: [] })}
+                    >
+                      Semua Sesi
+                    </button>
+                    {intakesList.map((s) => {
+                      const on = nf.auto_intakes.includes(s);
+                      return (
+                        <button
+                          key={s}
+                          type="button"
+                          className={`chip ${on ? "on" : ""}`}
+                          style={{ cursor: "pointer", border: on ? "1px solid var(--accent)" : "1px solid var(--line)", background: on ? "rgba(212,169,78,0.2)" : "transparent", color: "inherit" }}
+                          onClick={() => setNf({ ...nf, auto_intakes: on ? nf.auto_intakes.filter((x) => x !== s) : [...nf.auto_intakes, s] })}
+                        >
+                          {s}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <button className="btn">Cipta Yuran</button>
             </form>
           )}
 
           <div className="card">
             <h3>Senarai Jenis Yuran ({fees?.length || 0})</h3>
+            {intakesList.length > 0 && fees?.length > 0 && (
+              <div className="small" style={{ marginBottom: ".6rem" }}>
+                <span className="muted">Tapis sesi sebelum klik (+ Semua Ahli / + Aktif / + Bersekutu / + MT/Biro):</span>
+                <div style={{ display: "flex", gap: ".35rem", flexWrap: "wrap", marginTop: ".25rem" }}>
+                  <button
+                    type="button"
+                    className={`chip ${assignIntakes.length === 0 ? "on" : ""}`}
+                    style={{ cursor: "pointer", border: assignIntakes.length === 0 ? "1px solid var(--accent)" : "1px solid var(--line)", background: assignIntakes.length === 0 ? "rgba(212,169,78,0.2)" : "transparent", color: "inherit" }}
+                    onClick={() => setAssignIntakes([])}
+                  >
+                    Semua Sesi
+                  </button>
+                  {intakesList.map((s) => {
+                    const on = assignIntakes.includes(s);
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`chip ${on ? "on" : ""}`}
+                        style={{ cursor: "pointer", border: on ? "1px solid var(--accent)" : "1px solid var(--line)", background: on ? "rgba(212,169,78,0.2)" : "transparent", color: "inherit" }}
+                        onClick={() => setAssignIntakes(on ? assignIntakes.filter((x) => x !== s) : [...assignIntakes, s])}
+                      >
+                        {s}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {!fees ? <p className="muted">Memuatkan…</p> : fees.length === 0 ? (
               <p className="small muted">Tiada yuran didaftarkan lagi.</p>
             ) : (
@@ -1565,11 +1633,21 @@ function Kewangan() {
           <h3>Senarai Caj &amp; Bayaran Ahli</h3>
           <input placeholder="Cari nama, no. ahli atau yuran…" value={q} onChange={(e) => setQ(e.target.value)} />
           <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap", margin: ".5rem 0 .8rem" }}>
-            <select style={{ flex: "1 1 140px" }} value={filterFee} onChange={(e) => setFilterFee(e.target.value)}>
+            <select style={{ flex: "1 1 130px" }} value={filterFee} onChange={(e) => setFilterFee(e.target.value)}>
               <option value="">Semua yuran</option>
               {(fees || []).map((f) => <option key={f.id} value={f.id}>{f.title} ({f.session || "-"})</option>)}
             </select>
-            <select style={{ flex: "1 1 140px" }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+            <select style={{ flex: "1 1 120px" }} value={filterIntake} onChange={(e) => setFilterIntake(e.target.value)}>
+              <option value="">Semua sesi</option>
+              {intakesList.map((s) => <option key={s} value={s}>Sesi {s}</option>)}
+            </select>
+            <select style={{ flex: "1 1 120px" }} value={filterCat} onChange={(e) => setFilterCat(e.target.value)}>
+              <option value="">Semua kategori</option>
+              <option value="aktif">Ahli Aktif</option>
+              <option value="bersekutu">Ahli Bersekutu</option>
+              <option value="mt_biro">MT &amp; Biro / Satria</option>
+            </select>
+            <select style={{ flex: "1 1 120px" }} value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
               <option value="">Semua status</option>
               <option value="unpaid">Belum Bayar</option>
               <option value="pending">Menunggu Semakan</option>
@@ -1597,7 +1675,7 @@ function Kewangan() {
                       />
                       <b>{c.person_name}</b>
                     </label>{" "}
-                    <span className="small muted">{c.member_no}</span>{" "}
+                    <span className="small muted">{c.member_no}{c.intake ? ` · Sesi ${c.intake}` : ""}</span>{" "}
                     {c.category && <span className="chip">{CAT_LBL[c.category] || c.category}</span>}{" "}
                     <span className={`badge ${cls}`}>{lbl}</span><br />
                     <span className="small">{c.title}{c.session ? ` · ${c.session}` : ""} — <b>RM {Number(c.amount).toFixed(2)}</b></span>
@@ -1607,6 +1685,7 @@ function Kewangan() {
                     {c.receipt_file && <button onClick={() => viewReceipt(c.id)}>📄 Resit</button>}
                     {!isPaid && <button className="on" onClick={() => setChargeStatus(c.id, "paid")}>✓ Sudah Bayar</button>}
                     {c.status !== "waived" && <button onClick={() => setChargeStatus(c.id, "waived")}>Kecuali</button>}
+                    {c.status === "waived" && <button onClick={() => setChargeStatus(c.id, "unpaid")}>Batal Kecuali</button>}
                     {isPaid && <button onClick={() => setChargeStatus(c.id, "unpaid")}>Batal Lunas</button>}
                     <button style={{ color: "#e74c3c" }} onClick={() => delCharge(c.id)}>Padam</button>
                   </div>
