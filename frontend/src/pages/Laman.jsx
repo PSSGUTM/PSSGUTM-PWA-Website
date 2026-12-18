@@ -42,12 +42,99 @@ export function NoticeDetail({ kind }) {
   );
 }
 
-// Panduan, Hubungi, Sokongan: teks yang admin edit
+const waLink = (phone, text) => {
+  const clean = (phone || "").replace(/\D/g, "").replace(/^6/, "");
+  return clean ? `https://wa.me/6${clean}?text=${encodeURIComponent(text)}` : "";
+};
+
+// Panduan, Hubungi, Sokongan: teks yang admin edit + tindakan pantas yang berfungsi
 export function TextPage({ pageKey }) {
+  const toast = useToast();
   const [p, setP] = useState(null);
-  useEffect(() => { api.get(`/laman/page/${pageKey}`).then(setP).catch(() => setP({ body: "" })); }, [pageKey]);
+  const [contacts, setContacts] = useState({ bkk: "", bit: "", bku: "" });
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api.get(`/laman/page/${pageKey}`).then(setP).catch(() => setP({ body: "" }));
+    if (pageKey === "hubungi" || pageKey === "sokongan") {
+      Promise.all([
+        api.get("/contacts").catch(() => null),
+        api.get("/persatuan/inventory/list").catch(() => null),
+        api.get("/persatuan/bku/merchandise").catch(() => null),
+      ]).then(([c, inv, bku]) => {
+        setContacts({
+          bkk: c?.duty?.phone || c?.admin_phone || "",
+          bit: inv?.bit_phone || "",
+          bku: bku?.default_phone || "",
+        });
+      });
+    }
+  }, [pageKey]);
+
+  const sendSupport = (e) => {
+    e.preventDefault();
+    setBusy(true);
+    api.post("/laman/feedback", { message: `[Sokongan Teknikal] ${msg}` })
+      .then(() => { setMsg(""); toast("Aduan / sokongan telah dihantar kepada pentadbir ✅"); })
+      .catch(fail)
+      .finally(() => setBusy(false));
+  };
+
   if (!p) return <p className="muted">Memuatkan…</p>;
-  return <div className="card"><p style={{ whiteSpace: "pre-wrap" }}>{p.body}</p></div>;
+  return (
+    <div>
+      {p.body && (
+        <div className="card">
+          <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{p.body}</p>
+        </div>
+      )}
+
+      {pageKey === "hubungi" && (
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>📞 Hubungi Pantas</h3>
+          <div className="fr-links" style={{ marginTop: ".4rem" }}>
+            {contacts.bkk && (
+              <a href={waLink(contacts.bkk, "Salam BKK PSSGUTM, saya ingin bertanya mengenai pengangkutan.")} target="_blank" rel="noreferrer">
+                <span>🚗 WhatsApp BKK (Pengangkutan) · {contacts.bkk}</span><i>›</i>
+              </a>
+            )}
+            {contacts.bit && (
+              <a href={waLink(contacts.bit, "Salam BIT PSSGUTM, saya ada pertanyaan / urusan logistik.")} target="_blank" rel="noreferrer">
+                <span>📦 WhatsApp BIT (Logistik &amp; Teknikal) · {contacts.bit}</span><i>›</i>
+              </a>
+            )}
+            {contacts.bku && (
+              <a href={waLink(contacts.bku, "Salam BKU PSSGUTM, saya ingin bertanya mengenai merchandise.")} target="_blank" rel="noreferrer">
+                <span>🥋 WhatsApp BKU (Merchandise) · {contacts.bku}</span><i>›</i>
+              </a>
+            )}
+            <Link to="/mt-biro"><span>👥 Senarai MT, Biro &amp; Satria</span><i>›</i></Link>
+            <Link to="/maklum-balas"><span>💬 Hantar Maklum Balas dalam App</span><i>›</i></Link>
+          </div>
+        </div>
+      )}
+
+      {pageKey === "sokongan" && (
+        <>
+          <form className="card" onSubmit={sendSupport}>
+            <h3 style={{ marginTop: 0 }}>🛠️ Hantar Aduan / Bantuan Teknikal</h3>
+            <p className="small muted">Hadapi ralat, masalah login, atau pepijat app? Tulis di bawah untuk tindakan pentadbir / BIT.</p>
+            <textarea rows={4} required minLength={3} maxLength={1500} placeholder="Terangkan masalah anda (cth: skrin, halaman, tarikh)…" value={msg} onChange={(e) => setMsg(e.target.value)} />
+            <button className="btn wide" disabled={busy}>{busy ? "Menghantar…" : "Hantar ke Pentadbir"}</button>
+          </form>
+          <div className="card fr-links">
+            <Link to="/panduan"><span>📖 Baca Panduan Penggunaan App</span><i>›</i></Link>
+            {contacts.bit && (
+              <a href={waLink(contacts.bit, "Salam BIT PSSGUTM, saya perlukan bantuan teknikal untuk app.")} target="_blank" rel="noreferrer">
+                <span>💬 WhatsApp Teknikal / BIT · {contacts.bit}</span><i>›</i>
+              </a>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 export function MaklumBalas() {

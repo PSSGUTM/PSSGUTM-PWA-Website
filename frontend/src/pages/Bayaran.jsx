@@ -20,7 +20,7 @@ function PayInfo({ info }) {
   const any = info.pay_bank || info.pay_account_no || info.has_qr;
   return (
     <section className="card">
-      <h3>🏦 Bayar kepada persatuan</h3>
+      <h3>🏦 Akaun &amp; QR Bayaran Latihan Rasmi</h3>
       {!any && <p className="small muted">Maklumat akaun persatuan belum ditetapkan. Hubungi bendahari.</p>}
       {(info.pay_bank || info.pay_account_no) && (
         <p className="small">{info.pay_bank} · <b>{info.pay_account_no}</b><br />{info.pay_account_name}</p>
