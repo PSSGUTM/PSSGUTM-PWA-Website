@@ -54,6 +54,7 @@ DEFAULT_BIROS = (
     ("BKU", True, False),
     ("BLG", True, True),
     ("BMM", True, False),
+    ("Satria", True, True),
 )
 
 
@@ -648,18 +649,18 @@ def is_persatuan_admin(db: Session, user: models.User) -> bool:
     if p is None:
         return False
     cur_sess = pp.session_now(db, svc.today_my())
-    # Hanya MT dan MT Biro (level in ("MT", "Biro")) dapat akses penuh; Sekretariat (Seki) hanya ikut kebenaran dipilih
+    # Hanya MT, MT Biro dan Satria (level in ("MT", "Biro", "Satria")) dapat akses penuh; Sekretariat (Seki) hanya ikut kebenaran dipilih
     has_post = db.query(Post).filter(
         Post.person_id == p.id,
         Post.current.is_(True),
-        Post.level.in_(("MT", "Biro")),
+        Post.level.in_(("MT", "Biro", "Satria")),
         (Post.session == cur_sess) | (Post.session == "") | (Post.session.is_(None)),
     ).first()
     if not has_post:
         has_post = db.query(Post).filter(
             Post.person_id == p.id,
             Post.current.is_(True),
-            Post.level.in_(("MT", "Biro")),
+            Post.level.in_(("MT", "Biro", "Satria")),
         ).first()
     return has_post is not None
 
@@ -2315,8 +2316,9 @@ def structure(session: str = "", user: models.User = Depends(get_current_user), 
         parent = db.get(Biro, b.parent_id) if b and b.parent_id else None
         if x.level == "MT":
             mt.setdefault(x.title, []).append(p.name)
-        elif x.level == "Satria":
-            satria.setdefault(x.title, []).append(p.name)
+        elif x.level == "Satria" or ((parent and parent.name.upper() == "SATRIA") or (b and b.name.upper() == "SATRIA")):
+            title = x.title if not parent else f"{x.title} (seki {b.name})"
+            satria.setdefault(title, []).append(p.name)
         else:
             name = (parent.name if parent else (b.name if b else "Lain-lain"))
             title = x.title if not parent else f"{x.title} (seki {b.name})"
@@ -2610,7 +2612,7 @@ def _person_fee_category(db: Session, p: Person, mt_biro_ids: set[int] | None = 
     if mt_biro_ids is None:
         has_post = db.query(Post).filter(
             Post.person_id == p.id, Post.current.is_(True),
-            Post.level.in_(["MT", "Biro", "Sekretariat"])
+            Post.level.in_(["MT", "Biro", "Sekretariat", "Satria"])
         ).first() is not None
     else:
         has_post = p.id in mt_biro_ids
@@ -2679,7 +2681,7 @@ def assign_fee(fid: int, data: AssignFeeIn, db: Session = Depends(get_db)):
     meta = _fee_meta(db, fid)
     mt_biro_ids = {
         r[0] for r in db.query(Post.person_id).filter(
-            Post.current.is_(True), Post.level.in_(["MT", "Biro", "Sekretariat"])
+            Post.current.is_(True), Post.level.in_(["MT", "Biro", "Sekretariat", "Satria"])
         ).all()
     }
     people_map = {p.id: p for p in db.query(Person).filter_by(kind="SG").all()}
@@ -2794,7 +2796,7 @@ def list_charges(fee_id: int | None = None, person_id: int | None = None,
     people = {p.id: p for p in db.query(Person).all()}
     mt_biro_ids = {
         r[0] for r in db.query(Post.person_id).filter(
-            Post.current.is_(True), Post.level.in_(["MT", "Biro", "Sekretariat"])
+            Post.current.is_(True), Post.level.in_(["MT", "Biro", "Sekretariat", "Satria"])
         ).all()
     }
     out = []

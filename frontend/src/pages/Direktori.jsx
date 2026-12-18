@@ -64,6 +64,7 @@ export function MTBiro() {
   const [ses, setSes] = useState("");
   const [d, setD] = useState(null);
   const [chart, setChart] = useState("");
+  const [zoomChart, setZoomChart] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef(null);
   const [isAdmin, setIsAdmin] = useState(auth.get()?.user?.role === "admin");
@@ -117,10 +118,14 @@ export function MTBiro() {
       {chart && (
         <div className="card" style={{ padding: ".8rem", textAlign: "center", marginBottom: "1rem" }}>
           <h4 style={{ margin: "0 0 .5rem", color: "var(--accent)" }}>📊 Carta Organisasi Jawatankuasa</h4>
-          <a href={imgUrl(chart)} target="_blank" rel="noopener noreferrer" title="Klik untuk lihat saiz penuh">
-            <img src={imgUrl(chart)} alt="Carta Organisasi" style={{ maxWidth: "100%", maxHeight: 420, borderRadius: 10, objectFit: "contain", border: "1px solid var(--line)" }} />
-          </a>
-          <p className="small muted" style={{ margin: ".4rem 0 0" }}>Tekan gambar untuk lihat saiz penuh.</p>
+          <img
+            src={imgUrl(chart)}
+            alt="Carta Organisasi"
+            onClick={() => setZoomChart(true)}
+            style={{ maxWidth: "100%", maxHeight: 420, borderRadius: 10, objectFit: "contain", border: "1px solid var(--line)", cursor: "pointer" }}
+          />
+          <p className="small muted" style={{ margin: ".4rem 0 0" }}>Tekan gambar untuk zum &amp; lihat saiz penuh.</p>
+          {zoomChart && <ImageModal src={imgUrl(chart)} title="Carta Organisasi Jawatankuasa" onClose={() => setZoomChart(false)} />}
           {isAdmin && (
             <div style={{ marginTop: ".6rem" }}>
               <button type="button" className="btn ghost danger small" onClick={onDeleteChart}>🗑️ Padam Carta</button>

@@ -531,7 +531,7 @@ function Bengkung() {
 }
 
 /* ---------- Biro, seki, jawatan ---------- */
-const BIRO_ORDER = ["BIT", "BKK", "BKU", "BLG", "BMM"];
+const BIRO_ORDER = ["BIT", "BKK", "BKU", "BLG", "BMM", "SATRIA"];
 
 function sortBiros(list) {
   if (!list) return [];
@@ -1183,7 +1183,7 @@ function Kewangan() {
   const blankFee = {
     title: "", session: "", amount: "", description: "", due_date: "", active: true,
     by_category: false, amount_aktif: "", amount_bersekutu: "", amount_mt_biro: "",
-    pay_mode: "app", gform_url: "",
+    pay_mode: "app", gform_url: "", auto_assign: "all_sg",
   };
   const [editFee, setEditFee] = useState(null);
   const [nf, setNf] = useState(blankFee);
@@ -1263,9 +1263,14 @@ function Kewangan() {
   const saveNewFee = async (e) => {
     e.preventDefault();
     try {
-      await api.post("/persatuan/fees", feePayload(nf));
+      const created = await api.post("/persatuan/fees", feePayload(nf));
+      let msg = "Jenis yuran ditambah ✅";
+      if (nf.auto_assign && created?.id) {
+        const res = await api.post(`/persatuan/fees/${created.id}/assign`, { target: nf.auto_assign });
+        msg = `Yuran dicipta & dikenakan kepada ${res.added} ahli ✅`;
+      }
       setNf(blankFee);
-      toast("Jenis yuran ditambah ✅");
+      toast(msg);
       reloadAll();
     } catch (e2) { fail(e2); }
   };
@@ -1508,6 +1513,15 @@ function Kewangan() {
               )}
               <label className="small">Tarikh Akhir (pilihan)<input type="date" value={nf.due_date} onChange={(e) => setNf({ ...nf, due_date: e.target.value })} /></label>
               <label className="small">Penerangan (pilihan)<input value={nf.description} onChange={(e) => setNf({ ...nf, description: e.target.value })} /></label>
+              <label className="small">Terus kenakan kepada ahli
+                <select value={nf.auto_assign} onChange={(e) => setNf({ ...nf, auto_assign: e.target.value })}>
+                  <option value="all_sg">Semua Ahli (SG) — ikut kategori masing-masing</option>
+                  <option value="aktif">Ahli Aktif sahaja</option>
+                  <option value="bersekutu">Ahli Bersekutu sahaja</option>
+                  <option value="mt_biro">MT &amp; Biro / Satria sahaja</option>
+                  <option value="">Jangan kenakan lagi (saya pilih nanti)</option>
+                </select>
+              </label>
               <button className="btn">Cipta Yuran</button>
             </form>
           )}
