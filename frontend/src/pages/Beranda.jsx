@@ -9,7 +9,7 @@ const GRID = ["simpanan", "aktivitiluar", "merchandise", "notifikasi", "direktor
 export default function Beranda() {
   const [fav, setFav] = useState(loadFav());
   const [data, setData] = useState(null);
-  const [unread, setUnread] = useState(0);
+  const [badges, setBadges] = useState({ notifikasi: 0, kewangan: 0, transport: 0, aktivitiluar: 0 });
   const [profile, setProfile] = useState(auth.get()?.user);
 
   useEffect(() => {
@@ -51,9 +51,27 @@ export default function Beranda() {
   }, []);
   useEffect(() => {
     api.get("/laman/home").then(setData).catch(() => setData({ announcements: [], welfare: [] }));
-    api.get("/notifications").then((n) => setUnread(n.filter((x) => !x.read || x.severity === "warning").length)).catch(() => {});
+    Promise.all([
+      api.get("/notifications").catch(() => []),
+      api.get("/persatuan/my-charges").catch(() => null),
+      api.get("/payments/summary").catch(() => null),
+      api.get("/programs").catch(() => []),
+    ]).then(([n, ch, pay, progs]) => {
+      const notifCount = Array.isArray(n) ? n.filter((x) => !x.read || x.severity === "warning").length : 0;
+      const feeCount = (ch?.sessions || []).reduce(
+        (acc, s) => acc + (s.items || []).filter((it) => it.status === "unpaid" || it.status === "rejected").length,
+        0
+      );
+      const transCount = Number(pay?.count || 0);
+      const progCount = Array.isArray(progs) ? progs.filter((p) => p.status !== "cancelled").length : 0;
+      setBadges({ notifikasi: notifCount, kewangan: feeCount, transport: transCount, aktivitiluar: progCount });
+    });
   }, []);
   const byKey = (k) => DESTS.find((d) => d.key === k);
+  const renderDot = (k) => {
+    const cnt = badges[k] || 0;
+    return cnt > 0 ? <i className="fr-dot">{cnt > 9 ? "9+" : cnt}</i> : null;
+  };
   const ann = data?.announcements || [];
   const wel = data?.welfare?.[0];
   const evs = data?.events || [];
@@ -70,7 +88,7 @@ export default function Beranda() {
       )}
 
       <div className="fr-quick">
-        {fav.map((k) => { const d = byKey(k); return <Link to={d.to} key={k}><span><d.Icon /></span><small>{d.label}</small></Link>; })}
+        {fav.map((k) => { const d = byKey(k); return <Link to={d.to} key={k}><span><d.Icon />{renderDot(k)}</span><small>{d.label}</small></Link>; })}
       </div>
 
       <section>
@@ -89,7 +107,7 @@ export default function Beranda() {
 
       <div className="fr-grid">
         {GRID.map((k) => { const d = byKey(k); return (
-          <Link to={d.to} key={k}><span><d.Icon />{k === "notifikasi" && unread > 0 && <i className="fr-dot">{unread > 9 ? "9+" : unread}</i>}</span><small>{d.label}</small></Link>
+          <Link to={d.to} key={k}><span><d.Icon />{renderDot(k)}</span><small>{d.label}</small></Link>
         ); })}
       </div>
 
