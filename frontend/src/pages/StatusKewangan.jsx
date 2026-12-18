@@ -150,7 +150,24 @@ export default function StatusKewangan() {
             <b style={{ color: "var(--primary)", fontSize: "1.1rem" }}>RM {Number(paying.amount).toFixed(2)}</b>
           </div>
 
-          {(qrUrl || payInfo?.account_no) && (
+          {paying.pay_mode === "gform" && paying.gform_url && (
+            <div style={{ background: "rgba(212,169,78,0.1)", border: "1px solid rgba(212,169,78,0.4)", borderRadius: 12, padding: ".75rem", marginBottom: ".75rem", textAlign: "center" }}>
+              <div className="small" style={{ marginBottom: ".45rem" }}>
+                Bayaran yuran ini dibuat melalui <b>Google Form</b>. Selepas mengisi borang, muat naik semula resit di bawah sebagai pengesahan dalam app.
+              </div>
+              <a
+                href={paying.gform_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn wide"
+                style={{ display: "inline-block", textDecoration: "none" }}
+              >
+                📝 Buka Google Form Pembayaran →
+              </a>
+            </div>
+          )}
+
+          {paying.pay_mode !== "gform" && (qrUrl || payInfo?.account_no) && (
             <div style={{ background: "rgba(212,169,78,0.08)", border: "1px solid rgba(212,169,78,0.35)", borderRadius: 12, padding: ".75rem", marginBottom: ".75rem", textAlign: "center" }}>
               {qrUrl && (
                 <img src={qrUrl} alt="QR Persatuan" style={{ maxWidth: 210, width: "100%", borderRadius: 10, background: "#fff", padding: 6, marginBottom: ".45rem" }} />
@@ -286,6 +303,17 @@ export default function StatusKewangan() {
                                 📄 Resit
                               </button>
                             )}
+                            {canPay && it.pay_mode === "gform" && it.gform_url && (
+                              <a
+                                href={it.gform_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn ghost small"
+                                style={{ textDecoration: "none" }}
+                              >
+                                📝 Link GForm
+                              </a>
+                            )}
                             {canPay && (
                               <button
                                 type="button"
@@ -295,7 +323,7 @@ export default function StatusKewangan() {
                                   window.scrollTo({ top: 0, behavior: "smooth" });
                                 }}
                               >
-                                {it.status === "rejected" ? "Muat Naik Semula" : "Bayar"}
+                                {it.status === "rejected" ? "Muat Naik Semula" : it.pay_mode === "gform" ? "Hantar Resit" : "Bayar"}
                               </button>
                             )}
                           </div>

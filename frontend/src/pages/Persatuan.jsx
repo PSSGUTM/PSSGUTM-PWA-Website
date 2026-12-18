@@ -636,9 +636,10 @@ function PostAdd({ biros }) {
   useEffect(() => { if (pick) loadPosts(pick); }, [pick]);
   const add = (e) => {
     e.preventDefault();
-    api.post("/persatuan/posts", { person_id: pick.id, session: f.session, level: f.level, biro_id: f.biro_id ? Number(f.biro_id) : null, title: f.title })
+    api.post("/persatuan/posts", { person_id: pick.id, session: f.session, level: f.level, biro_id: f.level === "Satria" ? null : (f.biro_id ? Number(f.biro_id) : null), title: f.title })
       .then(() => { toast("Jawatan ditambah"); loadPosts(pick); }).catch(fail);
   };
+  const SATRIA_ROLES = ["Pengarah", "Logistik & Inventori", "Bendahari", "Setiausaha"];
   return (
     <div className="card">
       <h3>Jawatan seseorang</h3>
@@ -649,7 +650,7 @@ function PostAdd({ biros }) {
         <p><b>{pick.name}</b> <button className="link" onClick={() => { setPick(null); setPosts([]); }}>tukar</button></p>
         {posts.map((j) => (
           <div className="row small" key={j.id}>
-            <span><b>{j.title}</b> · {j.seki ? `${j.seki} (${j.biro})` : j.biro} · {j.label}</span>
+            <span><b>{j.title}</b> · {j.level === "Satria" ? "Satria (Persembahan)" : (j.seki ? `${j.seki} (${j.biro})` : j.biro)} · {j.label}</span>
             <span className="seg">
               <button className={j.current ? "on" : ""} onClick={() => api.put(`/persatuan/posts/${j.id}?current=${!j.current}`).then(() => loadPosts(pick)).catch(fail)}>Semasa</button>
               <button onClick={() => api.del(`/persatuan/posts/${j.id}`).then(() => loadPosts(pick)).catch(fail)}>Padam</button>
@@ -658,8 +659,21 @@ function PostAdd({ biros }) {
         ))}
         <form onSubmit={add}>
           <label className="small">Sesi jawatan (cth 2425)<input required pattern="\d{4}" value={f.session} onChange={(e) => setF({ ...f, session: e.target.value })} /></label>
-          <label className="small">Peringkat<select value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })}><option>MT</option><option>Biro</option><option>Sekretariat</option></select></label>
-          <label className="small">Biro / seki<select value={f.biro_id} onChange={(e) => setF({ ...f, biro_id: e.target.value })}><option value="">(tiada)</option>{biros.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+          <label className="small">Peringkat
+            <select value={f.level} onChange={(e) => setF({ ...f, level: e.target.value, title: e.target.value === "Satria" && !SATRIA_ROLES.includes(f.title) ? "Pengarah" : f.title })}>
+              <option>MT</option><option>Biro</option><option>Sekretariat</option><option>Satria</option>
+            </select>
+          </label>
+          {f.level === "Satria" ? (
+            <label className="small">Jawatan Satria (Persembahan Silat)
+              <select value={SATRIA_ROLES.includes(f.title) ? f.title : ""} onChange={(e) => setF({ ...f, title: e.target.value })}>
+                <option value="">-- Pilih jawatan Satria --</option>
+                {SATRIA_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label className="small">Biro / seki<select value={f.biro_id} onChange={(e) => setF({ ...f, biro_id: e.target.value })}><option value="">(tiada)</option>{biros.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+          )}
           <label className="small">Jawatan<input required value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
           <button className="btn">Tambah jawatan</button>
         </form>
@@ -1166,8 +1180,13 @@ function Kewangan() {
   const [filterFee, setFilterFee] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [q, setQ] = useState("");
+  const blankFee = {
+    title: "", session: "", amount: "", description: "", due_date: "", active: true,
+    by_category: false, amount_aktif: "", amount_bersekutu: "", amount_mt_biro: "",
+    pay_mode: "app", gform_url: "",
+  };
   const [editFee, setEditFee] = useState(null);
-  const [nf, setNf] = useState({ title: "", session: "", amount: "", description: "", due_date: "", active: true });
+  const [nf, setNf] = useState(blankFee);
   const [assignModal, setAssignModal] = useState(null); // fee object for selective assign
   const [searchP, setSearchP] = useState("");
   const [foundP, setFoundP] = useState([]);
@@ -1226,15 +1245,26 @@ function Kewangan() {
     } catch (e) { fail(e); }
   };
 
+  const feePayload = (obj) => {
+    const numOrNull = (v) => (v === "" || v == null ? null : Number(v));
+    return {
+      ...obj,
+      amount: Number(obj.by_category ? (obj.amount_aktif || 0) : (obj.amount || 0)),
+      due_date: obj.due_date || null,
+      by_category: !!obj.by_category,
+      amount_aktif: numOrNull(obj.amount_aktif),
+      amount_bersekutu: numOrNull(obj.amount_bersekutu),
+      amount_mt_biro: numOrNull(obj.amount_mt_biro),
+      pay_mode: obj.pay_mode || "app",
+      gform_url: obj.gform_url || "",
+    };
+  };
+
   const saveNewFee = async (e) => {
     e.preventDefault();
     try {
-      await api.post("/persatuan/fees", {
-        ...nf,
-        amount: Number(nf.amount || 0),
-        due_date: nf.due_date || null,
-      });
-      setNf({ title: "", session: "", amount: "", description: "", due_date: "", active: true });
+      await api.post("/persatuan/fees", feePayload(nf));
+      setNf(blankFee);
       toast("Jenis yuran ditambah ✅");
       reloadAll();
     } catch (e2) { fail(e2); }
@@ -1243,21 +1273,17 @@ function Kewangan() {
   const saveEditFee = async (e) => {
     e.preventDefault();
     try {
-      await api.put(`/persatuan/fees/${editFee.id}`, {
-        ...editFee,
-        amount: Number(editFee.amount || 0),
-        due_date: editFee.due_date || null,
-      });
+      await api.put(`/persatuan/fees/${editFee.id}`, feePayload(editFee));
       setEditFee(null);
       toast("Yuran dikemas kini ✅");
       reloadAll();
     } catch (e2) { fail(e2); }
   };
 
-  const assignAll = async (fee) => {
-    if (!confirm(`Kenakan "${fee.title}" (RM${Number(fee.amount).toFixed(2)}) kepada SEMUA ahli aktif (SG) yang belum dikenakan?`)) return;
+  const assignTarget = async (fee, target, label) => {
+    if (!confirm(`Kenakan "${fee.title}" kepada ${label}?`)) return;
     try {
-      const res = await api.post(`/persatuan/fees/${fee.id}/assign`, { all_active: true });
+      const res = await api.post(`/persatuan/fees/${fee.id}/assign`, { target });
       toast(`Dikenakan kepada ${res.added} ahli ✅`);
       reloadAll();
     } catch (e) { fail(e); }
@@ -1417,10 +1443,32 @@ function Kewangan() {
             <form className="card" onSubmit={saveEditFee}>
               <h3>Ubah Yuran: {editFee.title}</h3>
               <label className="small">Nama Yuran<input required value={editFee.title} onChange={(e) => setEditFee({ ...editFee, title: e.target.value })} /></label>
-              <div style={{ display: "flex", gap: ".8rem", flexWrap: "wrap" }}>
+              <label className="small" style={{ marginTop: ".3rem" }}>
+                <input type="checkbox" checked={!!editFee.by_category} onChange={(e) => setEditFee({ ...editFee, by_category: e.target.checked })} />{" "}
+                Kadar berbeza ikut kategori ahli (Aktif / Bersekutu / MT &amp; Biro)
+              </label>
+              <div style={{ display: "flex", gap: ".8rem", flexWrap: "wrap", marginTop: ".3rem" }}>
                 <label className="small" style={{ flex: "1 1 120px" }}>Sesi (cth 2026/2027)<input value={editFee.session} onChange={(e) => setEditFee({ ...editFee, session: e.target.value })} /></label>
-                <label className="small" style={{ flex: "1 1 120px" }}>Harga (RM)<input type="number" step="0.01" min="0" required value={editFee.amount} onChange={(e) => setEditFee({ ...editFee, amount: e.target.value })} /></label>
+                {!editFee.by_category && (
+                  <label className="small" style={{ flex: "1 1 120px" }}>Harga (RM)<input type="number" step="0.01" min="0" required value={editFee.amount} onChange={(e) => setEditFee({ ...editFee, amount: e.target.value })} /></label>
+                )}
               </div>
+              {editFee.by_category && (
+                <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap", marginTop: ".3rem" }}>
+                  <label className="small" style={{ flex: "1 1 100px" }}>Ahli Aktif (RM)<input type="number" step="0.01" min="0" required value={editFee.amount_aktif ?? ""} onChange={(e) => setEditFee({ ...editFee, amount_aktif: e.target.value })} /></label>
+                  <label className="small" style={{ flex: "1 1 100px" }}>Ahli Bersekutu (RM)<input type="number" step="0.01" min="0" required value={editFee.amount_bersekutu ?? ""} onChange={(e) => setEditFee({ ...editFee, amount_bersekutu: e.target.value })} /></label>
+                  <label className="small" style={{ flex: "1 1 100px" }}>MT &amp; Biro (RM)<input type="number" step="0.01" min="0" required value={editFee.amount_mt_biro ?? ""} onChange={(e) => setEditFee({ ...editFee, amount_mt_biro: e.target.value })} /></label>
+                </div>
+              )}
+              <label className="small" style={{ marginTop: ".3rem" }}>Kaedah Bayaran Ahli
+                <select value={editFee.pay_mode || "app"} onChange={(e) => setEditFee({ ...editFee, pay_mode: e.target.value })}>
+                  <option value="app">Guna App terus (QR &amp; Akaun Bank)</option>
+                  <option value="gform">Melalui Google Form (+ resit pengesahan)</option>
+                </select>
+              </label>
+              {editFee.pay_mode === "gform" && (
+                <label className="small">Pautan Google Form<input type="url" required placeholder="https://forms.gle/..." value={editFee.gform_url || ""} onChange={(e) => setEditFee({ ...editFee, gform_url: e.target.value })} /></label>
+              )}
               <label className="small">Tarikh Akhir (pilihan)<input type="date" value={editFee.due_date || ""} onChange={(e) => setEditFee({ ...editFee, due_date: e.target.value })} /></label>
               <label className="small">Penerangan<textarea rows={2} value={editFee.description} onChange={(e) => setEditFee({ ...editFee, description: e.target.value })} /></label>
               <div className="actions">
@@ -1431,11 +1479,33 @@ function Kewangan() {
           ) : (
             <form className="card" onSubmit={saveNewFee}>
               <h3>+ Tetapkan Yuran / Bayaran Baharu</h3>
-              <label className="small">Nama Yuran (cth: Yuran Ahli, Kad Keahlian, Baju Rasmi)<input required value={nf.title} onChange={(e) => setNf({ ...nf, title: e.target.value })} /></label>
-              <div style={{ display: "flex", gap: ".8rem", flexWrap: "wrap" }}>
+              <label className="small">Nama Yuran (cth: Yuran Sem 1 Ansuran 3, Kad Keahlian)<input required value={nf.title} onChange={(e) => setNf({ ...nf, title: e.target.value })} /></label>
+              <label className="small" style={{ marginTop: ".3rem" }}>
+                <input type="checkbox" checked={!!nf.by_category} onChange={(e) => setNf({ ...nf, by_category: e.target.checked })} />{" "}
+                Kadar berbeza ikut kategori ahli (Aktif / Bersekutu / MT &amp; Biro)
+              </label>
+              <div style={{ display: "flex", gap: ".8rem", flexWrap: "wrap", marginTop: ".3rem" }}>
                 <label className="small" style={{ flex: "1 1 120px" }}>Sesi (cth 2026/2027)<input value={nf.session} onChange={(e) => setNf({ ...nf, session: e.target.value })} /></label>
-                <label className="small" style={{ flex: "1 1 120px" }}>Harga (RM)<input type="number" step="0.01" min="0" required value={nf.amount} onChange={(e) => setNf({ ...nf, amount: e.target.value })} /></label>
+                {!nf.by_category && (
+                  <label className="small" style={{ flex: "1 1 120px" }}>Harga (RM)<input type="number" step="0.01" min="0" required value={nf.amount} onChange={(e) => setNf({ ...nf, amount: e.target.value })} /></label>
+                )}
               </div>
+              {nf.by_category && (
+                <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap", marginTop: ".3rem" }}>
+                  <label className="small" style={{ flex: "1 1 100px" }}>Ahli Aktif (RM)<input type="number" step="0.01" min="0" required placeholder="25" value={nf.amount_aktif} onChange={(e) => setNf({ ...nf, amount_aktif: e.target.value })} /></label>
+                  <label className="small" style={{ flex: "1 1 100px" }}>Ahli Bersekutu (RM)<input type="number" step="0.01" min="0" required placeholder="20" value={nf.amount_bersekutu} onChange={(e) => setNf({ ...nf, amount_bersekutu: e.target.value })} /></label>
+                  <label className="small" style={{ flex: "1 1 100px" }}>MT &amp; Biro (RM)<input type="number" step="0.01" min="0" required placeholder="13" value={nf.amount_mt_biro} onChange={(e) => setNf({ ...nf, amount_mt_biro: e.target.value })} /></label>
+                </div>
+              )}
+              <label className="small" style={{ marginTop: ".3rem" }}>Kaedah Bayaran Ahli
+                <select value={nf.pay_mode} onChange={(e) => setNf({ ...nf, pay_mode: e.target.value })}>
+                  <option value="app">Guna App terus (QR &amp; Akaun Bank)</option>
+                  <option value="gform">Melalui Google Form (+ resit pengesahan)</option>
+                </select>
+              </label>
+              {nf.pay_mode === "gform" && (
+                <label className="small">Pautan Google Form<input type="url" required placeholder="https://forms.gle/..." value={nf.gform_url} onChange={(e) => setNf({ ...nf, gform_url: e.target.value })} /></label>
+              )}
               <label className="small">Tarikh Akhir (pilihan)<input type="date" value={nf.due_date} onChange={(e) => setNf({ ...nf, due_date: e.target.value })} /></label>
               <label className="small">Penerangan (pilihan)<input value={nf.description} onChange={(e) => setNf({ ...nf, description: e.target.value })} /></label>
               <button className="btn">Cipta Yuran</button>
@@ -1450,13 +1520,21 @@ function Kewangan() {
               fees.map((f) => (
                 <div key={f.id} className="fin-charge-row">
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-                    <b>{f.title}</b> {f.session && <span className="chip">{f.session}</span>}<br />
-                    <span className="small" style={{ color: "var(--primary)" }}><b>RM {Number(f.amount).toFixed(2)}</b></span>
+                    <b>{f.title}</b> {f.session && <span className="chip">{f.session}</span>}{" "}
+                    {f.pay_mode === "gform" && <span className="chip">Google Form</span>}<br />
+                    <span className="small" style={{ color: "var(--primary)" }}>
+                      {f.by_category
+                        ? <b>Aktif RM{Number(f.amount_aktif || 0).toFixed(2)} · Bersekutu RM{Number(f.amount_bersekutu || 0).toFixed(2)} · MT/Biro RM{Number(f.amount_mt_biro || 0).toFixed(2)}</b>
+                        : <b>RM {Number(f.amount).toFixed(2)}</b>}
+                    </span>
                     {f.due_date && <span className="small muted"> · Akhir {fmtDate(f.due_date)}</span>}
                     {f.description && <div className="small muted">{f.description}</div>}
                   </div>
                   <div className="seg" style={{ flexWrap: "wrap" }}>
-                    <button className="on" onClick={() => assignAll(f)}>+ Semua Ahli</button>
+                    <button className="on" onClick={() => assignTarget(f, "all_sg", "SEMUA ahli (SG) ikut kategori masing-masing")}>+ Semua Ahli</button>
+                    <button onClick={() => assignTarget(f, "aktif", "Ahli Aktif sahaja")}>+ Aktif</button>
+                    <button onClick={() => assignTarget(f, "bersekutu", "Ahli Bersekutu sahaja")}>+ Bersekutu</button>
+                    <button onClick={() => assignTarget(f, "mt_biro", "MT & Biro sahaja")}>+ MT/Biro</button>
                     <button onClick={() => { setAssignModal(f); setPickedP([]); }}>+ Pilih Ahli</button>
                     <button onClick={() => setEditFee({ ...f, due_date: f.due_date || "" })}>Ubah</button>
                     <button style={{ color: "#e74c3c" }} onClick={() => delFee(f)}>Padam</button>
@@ -1491,19 +1569,31 @@ function Kewangan() {
           ) : (
             filteredCharges.map((c) => {
               const [cls, lbl] = STATUS_BADGE[c.status] || ["", c.status];
+              const CAT_LBL = { mt_biro: "MT & Biro", aktif: "Ahli Aktif", bersekutu: "Ahli Bersekutu" };
+              const isPaid = c.status === "paid";
               return (
                 <div key={c.id} className="fin-charge-row">
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
-                    <b>{c.person_name}</b> <span className="small muted">{c.member_no}</span>{" "}
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: ".4rem", cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={isPaid}
+                        onChange={() => setChargeStatus(c.id, isPaid ? "unpaid" : "paid")}
+                        title={isPaid ? "Tandakan belum bayar" : "Tandakan sudah bayar"}
+                      />
+                      <b>{c.person_name}</b>
+                    </label>{" "}
+                    <span className="small muted">{c.member_no}</span>{" "}
+                    {c.category && <span className="chip">{CAT_LBL[c.category] || c.category}</span>}{" "}
                     <span className={`badge ${cls}`}>{lbl}</span><br />
                     <span className="small">{c.title}{c.session ? ` · ${c.session}` : ""} — <b>RM {Number(c.amount).toFixed(2)}</b></span>
                     {c.payment_note && <div className="small muted">{c.payment_method ? `${c.payment_method} · ` : ""}{c.payment_note}</div>}
                   </div>
                   <div className="seg" style={{ flexWrap: "wrap" }}>
                     {c.receipt_file && <button onClick={() => viewReceipt(c.id)}>📄 Resit</button>}
-                    {c.status !== "paid" && <button className="on" onClick={() => setChargeStatus(c.id, "paid")}>✓ Lunas</button>}
+                    {!isPaid && <button className="on" onClick={() => setChargeStatus(c.id, "paid")}>✓ Sudah Bayar</button>}
                     {c.status !== "waived" && <button onClick={() => setChargeStatus(c.id, "waived")}>Kecuali</button>}
-                    {c.status === "paid" && <button onClick={() => setChargeStatus(c.id, "unpaid")}>Batal Lunas</button>}
+                    {isPaid && <button onClick={() => setChargeStatus(c.id, "unpaid")}>Batal Lunas</button>}
                     <button style={{ color: "#e74c3c" }} onClick={() => delCharge(c.id)}>Padam</button>
                   </div>
                 </div>

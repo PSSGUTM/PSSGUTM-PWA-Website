@@ -2255,8 +2255,17 @@ def _dir_item(db, p: Person, with_posts: bool = True, avatar: str = "") -> dict:
          "intake_label": pp.session_label(p.intake) if pp.valid_session(p.intake) else "", "kind": p.kind,
          "college": p.college if p.kind == "SG" else "", "is_coach": p.is_coach, "active": p.active, "avatar": avatar}
     if with_posts:
-        d["posts"] = [x["title"] + (f" ({x['seki'] or x['biro']})" if (x["seki"] or x["biro"]) else "")
-                      for x in _posts_out(db, p.id) if x["current"]]
+        posts_list = []
+        satria_labels = []
+        for x in _posts_out(db, p.id):
+            if x["level"] == "Satria":
+                satria_labels.append(f"Satria {x['label']} ({x['title']})")
+                if x["current"]:
+                    posts_list.append(f"{x['title']} (Satria · {x['label']})")
+            elif x["current"]:
+                posts_list.append(x["title"] + (f" ({x['seki'] or x['biro']})" if (x["seki"] or x["biro"]) else ""))
+        d["posts"] = posts_list
+        d["satria_labels"] = satria_labels
     return d
 
 
@@ -2297,6 +2306,7 @@ def structure(session: str = "", user: models.User = Depends(get_current_user), 
     cur = session.strip() if (session and session.strip()) else (all_sessions[0] if all_sessions else "")
     mt: dict[str, list[str]] = {}
     biros: dict[str, dict[str, list[str]]] = {}
+    satria: dict[str, list[str]] = {}
     for x in db.query(Post).filter_by(session=cur).order_by(Post.id):
         p = db.get(Person, x.person_id)
         if p is None:
@@ -2305,6 +2315,8 @@ def structure(session: str = "", user: models.User = Depends(get_current_user), 
         parent = db.get(Biro, b.parent_id) if b and b.parent_id else None
         if x.level == "MT":
             mt.setdefault(x.title, []).append(p.name)
+        elif x.level == "Satria":
+            satria.setdefault(x.title, []).append(p.name)
         else:
             name = (parent.name if parent else (b.name if b else "Lain-lain"))
             title = x.title if not parent else f"{x.title} (seki {b.name})"
@@ -2312,7 +2324,8 @@ def structure(session: str = "", user: models.User = Depends(get_current_user), 
     return {"sessions": all_sessions, "session": cur, "label": pp.session_label(cur) if cur else "",
             "mt": [{"title": t, "names": n} for t, n in mt.items()],
             "biros": [{"name": b, "posts": [{"title": t, "names": n} for t, n in ps.items()]}
-                      for b, ps in biros.items()]}
+                      for b, ps in biros.items()],
+            "satria": [{"title": t, "names": n} for t, n in satria.items()]}
 
 
 @router.get("/inventory/list")
@@ -2546,21 +2559,83 @@ class FeeIn(BaseModel):
     description: str = ""
     due_date: date | None = None
     active: bool = True
+    by_category: bool = False
+    amount_aktif: float | None = None
+    amount_bersekutu: float | None = None
+    amount_mt_biro: float | None = None
+    pay_mode: str = Field(default="app", pattern="^(app|gform)$")
+    gform_url: str = Field(default="", max_length=500)
+
+
+def _fee_meta(db: Session, fid: int) -> dict:
+    import json
+    row = db.get(models.Setting, f"assoc_fee_meta:{fid}")
+    if not row or not row.value:
+        return {"by_category": False, "amount_aktif": None, "amount_bersekutu": None,
+                "amount_mt_biro": None, "pay_mode": "app", "gform_url": ""}
+    try:
+        d = json.loads(row.value)
+        return {
+            "by_category": bool(d.get("by_category", False)),
+            "amount_aktif": d.get("amount_aktif"),
+            "amount_bersekutu": d.get("amount_bersekutu"),
+            "amount_mt_biro": d.get("amount_mt_biro"),
+            "pay_mode": d.get("pay_mode") if d.get("pay_mode") in ("app", "gform") else "app",
+            "gform_url": (d.get("gform_url") or "").strip(),
+        }
+    except Exception:
+        return {"by_category": False, "amount_aktif": None, "amount_bersekutu": None,
+                "amount_mt_biro": None, "pay_mode": "app", "gform_url": ""}
+
+
+def _save_fee_meta(db: Session, fid: int, data: FeeIn):
+    import json
+    payload = json.dumps({
+        "by_category": bool(data.by_category),
+        "amount_aktif": data.amount_aktif,
+        "amount_bersekutu": data.amount_bersekutu,
+        "amount_mt_biro": data.amount_mt_biro,
+        "pay_mode": data.pay_mode,
+        "gform_url": data.gform_url.strip(),
+    })
+    k = f"assoc_fee_meta:{fid}"
+    row = db.get(models.Setting, k)
+    if row is None:
+        db.add(models.Setting(key=k, value=payload))
+    else:
+        row.value = payload
+
+
+def _person_fee_category(db: Session, p: Person, mt_biro_ids: set[int] | None = None) -> str:
+    if mt_biro_ids is None:
+        has_post = db.query(Post).filter(
+            Post.person_id == p.id, Post.current.is_(True),
+            Post.level.in_(["MT", "Biro", "Sekretariat"])
+        ).first() is not None
+    else:
+        has_post = p.id in mt_biro_ids
+    if has_post:
+        return "mt_biro"
+    return "aktif" if p.active else "bersekutu"
 
 
 @router.get("/fees", dependencies=[Depends(need("can_finance"))])
 def list_fees(db: Session = Depends(get_db)):
     return [{"id": f.id, "title": f.title, "session": f.session, "amount": f.amount,
              "description": f.description, "due_date": f.due_date.isoformat() if f.due_date else None,
-             "active": f.active} for f in db.query(AssocFee).order_by(AssocFee.id.desc())]
+             "active": f.active, **_fee_meta(db, f.id)}
+            for f in db.query(AssocFee).order_by(AssocFee.id.desc())]
 
 
 @router.post("/fees", dependencies=[Depends(need("can_finance"))])
 def add_fee(data: FeeIn, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    f = AssocFee(title=data.title.strip(), session=data.session.strip(), amount=data.amount,
+    base_amt = data.amount_aktif if (data.by_category and data.amount_aktif is not None) else data.amount
+    f = AssocFee(title=data.title.strip(), session=data.session.strip(), amount=float(base_amt or 0),
                  description=data.description.strip(), due_date=data.due_date, active=data.active,
                  created_by=user.id)
     db.add(f)
+    db.flush()
+    _save_fee_meta(db, f.id, data)
     db.commit()
     return {"id": f.id}
 
@@ -2570,8 +2645,10 @@ def edit_fee(fid: int, data: FeeIn, db: Session = Depends(get_db)):
     f = db.get(AssocFee, fid)
     if not f:
         raise HTTPException(404, "Tak jumpa")
-    f.title, f.session, f.amount = data.title.strip(), data.session.strip(), data.amount
+    base_amt = data.amount_aktif if (data.by_category and data.amount_aktif is not None) else data.amount
+    f.title, f.session, f.amount = data.title.strip(), data.session.strip(), float(base_amt or 0)
     f.description, f.due_date, f.active = data.description.strip(), data.due_date, data.active
+    _save_fee_meta(db, f.id, data)
     db.commit()
     return {"ok": True}
 
@@ -2590,26 +2667,54 @@ def delete_fee(fid: int, db: Session = Depends(get_db)):
 class AssignFeeIn(BaseModel):
     person_ids: list[int] = []
     all_active: bool = False
+    target: str = ""  # all_sg | aktif | bersekutu | mt_biro
 
 
 @router.post("/fees/{fid}/assign", dependencies=[Depends(need("can_finance"))])
 def assign_fee(fid: int, data: AssignFeeIn, db: Session = Depends(get_db)):
-    """Kenakan yuran kepada senarai ahli (atau semua ahli aktif)."""
+    """Kenakan yuran kepada ahli (mengikut kategori ahli atau pilihan tertentu)."""
     f = db.get(AssocFee, fid)
     if not f:
         raise HTTPException(404, "Yuran tak jumpa")
-    if data.all_active:
-        ids = [p.id for p in db.query(Person).filter_by(kind="SG", active=True)]
+    meta = _fee_meta(db, fid)
+    mt_biro_ids = {
+        r[0] for r in db.query(Post.person_id).filter(
+            Post.current.is_(True), Post.level.in_(["MT", "Biro", "Sekretariat"])
+        ).all()
+    }
+    people_map = {p.id: p for p in db.query(Person).filter_by(kind="SG").all()}
+    target = data.target or ("aktif" if data.all_active else "")
+    if target == "all_sg":
+        ids = list(people_map.keys())
+    elif target == "aktif":
+        ids = [pid for pid, p in people_map.items() if p.active and pid not in mt_biro_ids]
+    elif target == "bersekutu":
+        ids = [pid for pid, p in people_map.items() if not p.active and pid not in mt_biro_ids]
+    elif target == "mt_biro":
+        ids = [pid for pid in people_map if pid in mt_biro_ids]
     elif data.person_ids:
         ids = data.person_ids
     else:
-        raise HTTPException(400, "Sila pilih ahli atau tandakan semua ahli aktif")
+        raise HTTPException(400, "Sila pilih kategori ahli atau senarai ahli")
+
     existing = {c.person_id for c in db.query(AssocCharge).filter_by(fee_id=fid)}
     added = 0
     for pid in ids:
         if pid in existing:
             continue
-        db.add(AssocCharge(fee_id=fid, person_id=pid, title=f.title, session=f.session, amount=f.amount))
+        p = people_map.get(pid) or db.get(Person, pid)
+        if not p:
+            continue
+        amt = f.amount
+        if meta["by_category"]:
+            cat = _person_fee_category(db, p, mt_biro_ids)
+            if cat == "mt_biro" and meta["amount_mt_biro"] is not None:
+                amt = float(meta["amount_mt_biro"])
+            elif cat == "bersekutu" and meta["amount_bersekutu"] is not None:
+                amt = float(meta["amount_bersekutu"])
+            elif meta["amount_aktif"] is not None:
+                amt = float(meta["amount_aktif"])
+        db.add(AssocCharge(fee_id=fid, person_id=pid, title=f.title, session=f.session, amount=float(amt)))
         added += 1
     db.commit()
     return {"added": added}
@@ -2630,6 +2735,17 @@ def charge_status(cid: int, data: ChargeActionIn, user: models.User = Depends(ge
     if data.status == "paid":
         c.verified_by = user.id
         c.verified_at = datetime.utcnow()
+        if not c.paid_at:
+            c.paid_at = datetime.utcnow()
+        if not c.payment_method:
+            c.payment_method = "Terus kepada Bendahari"
+        if data.note or not c.payment_note:
+            c.payment_note = data.note or "Ditandakan sudah bayar oleh admin/bendahari"
+    elif data.status == "unpaid":
+        c.verified_by = None
+        c.verified_at = None
+        c.paid_at = None
+        c.reject_reason = ""
     elif data.status == "rejected":
         c.reject_reason = data.note
         c.verified_by = user.id
@@ -2676,11 +2792,18 @@ def list_charges(fee_id: int | None = None, person_id: int | None = None,
     if session:
         q = q.filter_by(session=session)
     people = {p.id: p for p in db.query(Person).all()}
+    mt_biro_ids = {
+        r[0] for r in db.query(Post.person_id).filter(
+            Post.current.is_(True), Post.level.in_(["MT", "Biro", "Sekretariat"])
+        ).all()
+    }
     out = []
     for c in q.limit(500):
         p = people.get(c.person_id)
+        cat = _person_fee_category(db, p, mt_biro_ids) if p else "aktif"
         out.append({"id": c.id, "fee_id": c.fee_id, "person_id": c.person_id,
                      "person_name": p.name if p else "-", "member_no": p.member_no if p else "-",
+                     "category": cat,
                      "title": c.title, "session": c.session, "amount": c.amount,
                      "status": c.status, "receipt_file": bool(c.receipt_file),
                      "payment_method": c.payment_method, "payment_note": c.payment_note,
@@ -2727,13 +2850,18 @@ def my_charges(user: models.User = Depends(get_current_user), db: Session = Depe
         return {"charges": [], "total_outstanding": 0, "sessions": []}
     charges = db.query(AssocCharge).filter_by(person_id=p.id).order_by(AssocCharge.id.desc()).all()
     sessions_map: dict[str, dict] = {}
+    meta_cache: dict[int, dict] = {}
     for c in charges:
         sess = c.session or "Lain-lain"
+        if c.fee_id not in meta_cache:
+            meta_cache[c.fee_id] = _fee_meta(db, c.fee_id)
+        meta = meta_cache[c.fee_id]
         g = sessions_map.setdefault(sess, {"session": sess, "items": [], "total": 0.0, "paid": 0.0,
                                             "outstanding": 0.0})
         g["items"].append({"id": c.id, "title": c.title, "amount": c.amount, "status": c.status,
                            "receipt_file": bool(c.receipt_file), "payment_method": c.payment_method,
                            "payment_note": c.payment_note,
+                           "pay_mode": meta["pay_mode"], "gform_url": meta["gform_url"],
                            "paid_at": c.paid_at.isoformat() if c.paid_at else None,
                            "reject_reason": c.reject_reason})
         g["total"] = round(g["total"] + c.amount, 2)

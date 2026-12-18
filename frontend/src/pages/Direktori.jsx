@@ -48,6 +48,9 @@ export function Direktori({ kind }) {
             <em className="fr-tag" style={p.active === false ? { opacity: 0.72 } : undefined}>
               {p.active === false ? "Ahli Bersekutu" : "Ahli Aktif"}
             </em>
+            {(p.satria_labels || []).map((lbl) => (
+              <em key={lbl} className="fr-tag" style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>⚔️ {lbl}</em>
+            ))}
             {p.is_coach && <em className="fr-tag">Jurulatih</em>}
           </div>
         </div>
@@ -161,6 +164,17 @@ export function MTBiro() {
           ))}
         </div>
       ))}
+      {d.satria?.length > 0 && (
+        <div className="card fr-biro-card" style={{ marginTop: "1rem", borderColor: "rgba(212,169,78,0.45)" }}>
+          <b style={{ color: "var(--accent)" }}>⚔️ Jawatankuasa Satria (Persembahan Silat)</b>
+          {d.satria.map((x) => (
+            <div className="row small mt-row" key={x.title}>
+              <span className="muted mt-role">{x.title}</span>
+              <span className="mt-name">{x.names.join(", ")}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
