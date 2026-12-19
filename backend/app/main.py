@@ -75,8 +75,8 @@ for r in (auth.router, member.router, bookings.router, driver.router, admin.rout
     app.include_router(r)
 
 
-@app.get("/")
-@app.get("/health")
+@app.api_route("/", methods=["GET", "HEAD"])
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health(db: Session = Depends(get_db)):
     from sqlalchemy import text
     db_ok = False

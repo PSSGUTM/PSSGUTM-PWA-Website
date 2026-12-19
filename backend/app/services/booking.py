@@ -856,7 +856,7 @@ def set_availability(db: Session, user: models.User, d: date, available: bool, b
         if is_holiday(db, d):
             raise ValueError("Tarikh ini cuti, tiada pengangkutan")
         raise ValueError("Tiada latihan pada tarikh ini")
-    act_g = next((s.activity_group for xd, s in prebet_dates(db) if xd == d and s.one_off_date is not None), None)
+    act_g = next((s.activity_group for xd, s, _ in prebet_dates(db) if xd == d and s.one_off_date is not None), None)
     if not by_admin and member_closed(d, db, act_g):
         raise ValueError(f"Pengesahan ditutup pada {fmt12(_hm(cutoff_str(db, act_g)))} hari latihan. Sila hubungi BKK.")
     if vehicle_id is not None:
