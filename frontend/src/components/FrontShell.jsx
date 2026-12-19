@@ -62,14 +62,30 @@ export function FavPicker({ onClose }) {
   );
 }
 
+const loadCached = (k, fallback = null) => {
+  try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+};
+const saveCached = (k, v) => {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* abaikan */ }
+};
+
 export default function FrontShell({ user, brand, onLogout, children, home = false, title = "" }) {
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState(false);
-  const [perms, setPerms] = useState(null);
-  const [me, setMe] = useState(null);
+  const [perms, setPerms] = useState(() => loadCached("pssgutm_perms", null));
+  const [me, setMe] = useState(() => loadCached("pssgutm_me", null));
   const [fav, setFav] = useState(loadFav());
+  const [avatarErr, setAvatarErr] = useState(false);
   const navigate = useNavigate();
-  useEffect(() => { api.get("/persatuan/me").then((m) => { setPerms(m.perms); setMe(m.person); }).catch(() => {}); }, []);
+  useEffect(() => { setAvatarErr(false); }, [user.avatar]);
+  useEffect(() => {
+    api.get("/persatuan/me").then((m) => {
+      setPerms(m.perms);
+      setMe(m.person);
+      saveCached("pssgutm_perms", m.perms);
+      saveCached("pssgutm_me", m.person);
+    }).catch(() => {});
+  }, []);
   const logo = brand?.has_logo ? brand.logo_url : "/icon-192.png";
   const manage = perms && (perms.admin || perms.attendance || perms.inventory || perms.merchandise || perms.members || perms.laman || perms.finance);
   const links = fav.map((k) => DESTS.find((d) => d.key === k)).concat(DESTS.filter((d) => !fav.includes(d.key) && ["simpanan", "kewangan", "aktivitiluar", "direktori", "alumni", "mtbiro", "panduan"].includes(d.key)));
@@ -89,7 +105,9 @@ export default function FrontShell({ user, brand, onLogout, children, home = fal
           </span>
         ) : <b className="fr-title">{title}</b>}
         {home ? <Link to="/profil-saya" className="fr-ico" aria-label="Profil saya">
-          {user.avatar ? <img src={imgUrl(user.avatar)} alt={user.name} style={{ width: 30, height: 30, borderRadius: "50%", objectFit: "cover", border: "1.5px solid var(--accent)" }} /> : <IconUser />}
+          {user.avatar && !avatarErr
+            ? <img src={imgUrl(user.avatar)} alt="" onError={() => setAvatarErr(true)} style={{ width: 30, height: 30, borderRadius: "50%", objectFit: "cover", border: "1.5px solid var(--accent)" }} />
+            : <IconUser />}
         </Link>
           : <Link to="/" className="fr-ico" aria-label="Utama"><IconHome /></Link>}
       </header>

@@ -6,10 +6,17 @@ import { imgUrl } from "../formapi.js";
 
 const GRID = ["simpanan", "aktivitiluar", "merchandise", "notifikasi", "direktori", "alumni", "mtbiro", "panduan", "hubungi", "maklum", "sokongan"];
 
+const loadCache = (k, fallback) => {
+  try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
+};
+const saveCache = (k, v) => {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* abaikan */ }
+};
+
 export default function Beranda() {
   const [fav, setFav] = useState(loadFav());
-  const [data, setData] = useState(null);
-  const [badges, setBadges] = useState({ notifikasi: 0, kewangan: 0, transport: 0, aktivitiluar: 0 });
+  const [data, setData] = useState(() => loadCache("pssgutm_home", null));
+  const [badges, setBadges] = useState(() => loadCache("pssgutm_badges", { notifikasi: 0, kewangan: 0, transport: 0, aktivitiluar: 0 }));
   const [profile, setProfile] = useState(auth.get()?.user);
 
   useEffect(() => {
@@ -50,7 +57,10 @@ export default function Beranda() {
     return () => window.removeEventListener("pssgutm-fav", f);
   }, []);
   useEffect(() => {
-    api.get("/laman/home").then(setData).catch(() => setData({ announcements: [], welfare: [] }));
+    api.get("/laman/home").then((h) => {
+      setData(h);
+      saveCache("pssgutm_home", h);
+    }).catch(() => setData((prev) => prev || { announcements: [], welfare: [], events: [] }));
     Promise.all([
       api.get("/notifications").catch(() => []),
       api.get("/persatuan/my-charges").catch(() => null),
@@ -64,7 +74,9 @@ export default function Beranda() {
       );
       const transCount = Number(pay?.count || 0);
       const progCount = Array.isArray(progs) ? progs.filter((p) => p.status !== "cancelled").length : 0;
-      setBadges({ notifikasi: notifCount, kewangan: feeCount, transport: transCount, aktivitiluar: progCount });
+      const nextB = { notifikasi: notifCount, kewangan: feeCount, transport: transCount, aktivitiluar: progCount };
+      setBadges(nextB);
+      saveCache("pssgutm_badges", nextB);
     });
   }, []);
   const byKey = (k) => DESTS.find((d) => d.key === k);
