@@ -1133,66 +1133,95 @@ function MerchandiseBKUAdmin() {
     } catch (err) { fail(err); }
   };
 
+  const grouped = [];
+  const gmap = new Map();
+  items.forEach((m) => {
+    const k = (m.name || "").trim().toLowerCase();
+    if (!gmap.has(k)) {
+      const grp = { key: k, name: m.name, category: m.category, items: [] };
+      gmap.set(k, grp);
+      grouped.push(grp);
+    }
+    gmap.get(k).items.push(m);
+  });
+
   return (
     <div>
       <div className="card" style={{ background: "rgba(212,169,78,0.08)", border: "1px solid rgba(212,169,78,0.3)" }}>
-        <h3 style={{ margin: 0, color: "var(--primary)" }}>🛒 Pengurusan Merchandise & Jual Beli (BKU)</h3>
+        <h3 style={{ margin: 0, color: "var(--primary)" }}>🛒 Pengurusan Merchandise &amp; Jual Beli (BKU)</h3>
         <p className="small muted" style={{ margin: ".4rem 0 0" }}>
-          Urus barangan jualan rasmi PSSGUTM. Untuk himpunkan beberapa design/jenis di bawah <b>satu kad produk</b> yang sama, guna <b>Nama Produk</b> yang sama dan isi nama design di ruangan <b>Sub-kategori</b>.
+          Setiap produk utama dihimpunkan dalam satu kad. Tekan <b>+ Design</b> pada kad produk untuk tambah variasi/sub-kategori baharu di bawahnya.
         </p>
       </div>
 
       <div className="card">
-        <h3>Senarai Produk Merchandise ({items.length})</h3>
-        {uniqueNames.length > 0 && (
-          <div style={{ marginBottom: ".8rem", paddingBottom: ".7rem", borderBottom: "1px solid var(--line)" }}>
-            <div className="small muted" style={{ marginBottom: ".4rem" }}>🖼️ Gambar Pemuka (Cover kad depan untuk setiap nama produk):</div>
-            <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap" }}>
-              {uniqueNames.map((nm) => {
-                const cov = covers[nm.toLowerCase()];
-                return (
-                  <div key={nm} style={{ display: "inline-flex", alignItems: "center", gap: ".4rem", padding: ".35rem .55rem", borderRadius: 8, border: "1px solid var(--line)", background: "rgba(255,255,255,0.02)" }}>
-                    {cov && <img src={imgUrl(cov)} alt="" style={{ width: 28, height: 28, borderRadius: 6, objectFit: "cover" }} />}
-                    <span className="small"><b>{nm}</b></span>
-                    <label className="link small" style={{ cursor: "pointer" }}>
-                      {cov ? "Tukar" : "+ Cover"}
-                      <input type="file" accept="image/*" hidden onChange={(e) => uploadCover(nm, e)} />
-                    </label>
-                    {cov && <button type="button" className="link small" style={{ color: "#e74c3c" }} onClick={() => deleteCover(nm)}>✕</button>}
+        <h3>Senarai Produk Merchandise ({grouped.length} produk · {items.length} variasi)</h3>
+        {grouped.length === 0 && <p className="muted small">Belum ada produk didaftarkan.</p>}
+        {grouped.map((g) => {
+          const cov = covers[g.key];
+          return (
+            <div key={g.key} style={{ border: "1px solid var(--line)", borderRadius: 12, padding: ".75rem", marginBottom: ".85rem", background: "rgba(255,255,255,0.02)" }}>
+              {/* Kepala Kad Produk Utama */}
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: ".6rem", paddingBottom: ".6rem", borderBottom: "1px solid var(--line)" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: ".65rem" }}>
+                  {cov ? (
+                    <img src={imgUrl(cov)} alt={g.name} style={{ width: 44, height: 44, borderRadius: 8, objectFit: "cover", border: "1px solid var(--accent)" }} />
+                  ) : (
+                    <div style={{ width: 44, height: 44, borderRadius: 8, background: "rgba(212,169,78,0.12)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "1.3rem" }}>🖼️</div>
+                  )}
+                  <div>
+                    <b style={{ fontSize: "1.02rem" }}>{g.name}</b>{" "}
+                    {g.category && <span className="chip">{g.category}</span>}{" "}
+                    <span className="chip" style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>{g.items.length} variasi</span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        {items.length === 0 && <p className="muted small">Belum ada produk didaftarkan.</p>}
-        {items.map((m) => (
-          <div key={m.id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: ".8rem", padding: ".8rem 0", borderBottom: "1px solid var(--line)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: ".8rem", flex: "1 1 220px", minWidth: 0 }}>
-              {m.image ? (
-                <img src={imgUrl(m.image)} alt="" style={{ width: 50, height: 50, borderRadius: 8, objectFit: "cover", flexShrink: 0, border: "1px solid var(--line)" }} />
-              ) : (
-                <div style={{ width: 50, height: 50, borderRadius: 8, background: "rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "1.5rem" }}>🥋</div>
-              )}
-              <div style={{ minWidth: 0 }}>
-                <b>{m.name}</b> {m.category && <span className="chip">{m.category}</span>} {m.sub_category && <span className="chip">{m.sub_category}</span>}{!m.active && <span className="badge bad">Tidak aktif</span>}<br />
-                <span className="small muted">
-                  Harga: <b style={{ color: "var(--primary)" }}>RM{Number(m.price || 0).toFixed(2)}</b> · Stok: <b>{m.stock}</b> · WhatsApp: {m.contact_phone || data.default_phone}
-                </span>
-                {m.description && <p className="small muted" style={{ margin: ".2rem 0 0", whiteSpace: "pre-wrap" }}>{m.description}</p>}
+                </div>
+                <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap", alignItems: "center" }}>
+                  <label className="btn ghost small" style={{ cursor: "pointer" }}>
+                    {cov ? "🖼️ Tukar Cover" : "🖼️ + Cover"}
+                    <input type="file" accept="image/*" hidden onChange={(e) => uploadCover(g.name, e)} />
+                  </label>
+                  {cov && (
+                    <button type="button" className="btn ghost small" style={{ color: "#e74c3c" }} onClick={() => deleteCover(g.name)} title="Padam gambar pemuka">✕</button>
+                  )}
+                  <button type="button" className="btn small" onClick={() => addSubFor(g.items[0])}>+ Design</button>
+                </div>
+              </div>
+
+              {/* Senarai Sub-kategori / Design di dalam Produk */}
+              <div style={{ paddingLeft: ".65rem", borderLeft: "2px solid rgba(212,169,78,0.35)", marginTop: ".5rem" }}>
+                {g.items.map((m, idx) => (
+                  <div key={m.id} style={{ padding: ".55rem 0", borderBottom: idx < g.items.length - 1 ? "1px solid var(--line)" : "none" }}>
+                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: ".6rem" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: ".7rem", flex: "1 1 200px", minWidth: 0 }}>
+                        {m.image ? (
+                          <img src={imgUrl(m.image)} alt="" style={{ width: 46, height: 46, borderRadius: 8, objectFit: "cover", flexShrink: 0, border: "1px solid var(--line)" }} />
+                        ) : (
+                          <div style={{ width: 46, height: 46, borderRadius: 8, background: "rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "1.3rem" }}>🥋</div>
+                        )}
+                        <div style={{ minWidth: 0 }}>
+                          <b>↳ {m.sub_category || <span className="muted">(Tiada nama sub-kategori)</span>}</b>{" "}
+                          {!m.active && <span className="badge bad">Tidak aktif</span>}<br />
+                          <span className="small muted">
+                            <b style={{ color: "var(--primary)" }}>RM{Number(m.price || 0).toFixed(2)}</b> · Stok: <b>{m.stock}</b> · WhatsApp: {m.contact_phone || data.default_phone}
+                          </span>
+                          {m.description && <p className="small muted" style={{ margin: ".15rem 0 0", whiteSpace: "pre-wrap" }}>{m.description}</p>}
+                        </div>
+                      </div>
+                      <div className="seg" style={{ flexShrink: 0, flexWrap: "wrap", marginLeft: "auto" }}>
+                        <button onClick={() => setEdit({ ...m })}>Ubah</button>
+                        <input type="file" accept="image/*" style={{ display: "none" }} ref={(el) => (fileRefs.current[m.id] = el)} onChange={(e) => uploadPhoto(m.id, e)} />
+                        <button onClick={() => fileRefs.current[m.id]?.click()}>{m.image ? "📷 Tukar" : "+ Gambar"}</button>
+                        {m.image && <button onClick={() => deletePhoto(m.id)} title="Padam gambar">🗑️</button>}
+                        <button onClick={() => api.put(`/persatuan/bku/merchandise/${m.id}`, { ...m, active: !m.active }).then(load).catch(fail)}>{m.active ? "Nyahaktif" : "Aktifkan"}</button>
+                        <button onClick={() => remove(m.id, `${m.name}${m.sub_category ? ` (${m.sub_category})` : ""}`)} style={{ color: "#e74c3c" }}>Padam</button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
-            <div className="seg" style={{ flexShrink: 0, flexWrap: "wrap", marginLeft: "auto" }}>
-              <button onClick={() => addSubFor(m)} title="Tambah design / sub-kategori baharu untuk produk ini">+ Design</button>
-              <button onClick={() => setEdit({ ...m })}>Ubah</button>
-              <input type="file" accept="image/*" style={{ display: "none" }} ref={(el) => (fileRefs.current[m.id] = el)} onChange={(e) => uploadPhoto(m.id, e)} />
-              <button onClick={() => fileRefs.current[m.id]?.click()}>{m.image ? "📷 Gambar" : "+ Gambar"}</button>
-              {m.image && <button onClick={() => deletePhoto(m.id)} title="Padam gambar">🗑️</button>}
-              <button onClick={() => api.put(`/persatuan/bku/merchandise/${m.id}`, { ...m, active: !m.active }).then(load).catch(fail)}>{m.active ? "Nyahaktif" : "Aktifkan"}</button>
-              <button onClick={() => remove(m.id, m.name)} style={{ color: "#e74c3c" }}>Padam</button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {edit ? (
