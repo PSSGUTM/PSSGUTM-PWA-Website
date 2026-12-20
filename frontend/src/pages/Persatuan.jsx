@@ -1031,6 +1031,25 @@ function MerchandiseBKUAdmin() {
   const [edit, setEdit] = useState(null);
   const [nf, setNf] = useState({ name: "", category: "Merchandise", sub_category: "", price: 0, stock: 1, description: "", contact_phone: "", active: true });
   const fileRefs = useRef({});
+  const addFormRef = useRef(null);
+  const subRef = useRef(null);
+  const addSubFor = (src) => {
+    setEdit(null);
+    setNf({
+      name: src.name,
+      category: src.category || "Merchandise",
+      sub_category: "",
+      price: src.price ?? 0,
+      stock: 1,
+      description: "",
+      contact_phone: src.contact_phone || "",
+      active: true,
+    });
+    setTimeout(() => {
+      addFormRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      subRef.current?.focus();
+    }, 60);
+  };
 
   const uploadPhoto = async (id, e) => {
     const f = e.target.files?.[0];
@@ -1164,6 +1183,7 @@ function MerchandiseBKUAdmin() {
               </div>
             </div>
             <div className="seg" style={{ flexShrink: 0, flexWrap: "wrap", marginLeft: "auto" }}>
+              <button onClick={() => addSubFor(m)} title="Tambah design / sub-kategori baharu untuk produk ini">+ Design</button>
               <button onClick={() => setEdit({ ...m })}>Ubah</button>
               <input type="file" accept="image/*" style={{ display: "none" }} ref={(el) => (fileRefs.current[m.id] = el)} onChange={(e) => uploadPhoto(m.id, e)} />
               <button onClick={() => fileRefs.current[m.id]?.click()}>{m.image ? "📷 Gambar" : "+ Gambar"}</button>
@@ -1194,11 +1214,11 @@ function MerchandiseBKUAdmin() {
           </div>
         </form>
       ) : (
-        <form className="card" onSubmit={saveNew}>
-          <h3>+ Tambah Produk Merchandise</h3>
-          <label className="small">Nama produk<input required placeholder="cth: Baju Silat Gayong PSSGUTM / Tanjak" value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} /></label>
+        <form ref={addFormRef} className="card" onSubmit={saveNew}>
+          <h3>{nf.name ? `+ Tambah Design / Sub-kategori untuk "${nf.name}"` : "+ Tambah Produk Merchandise"}</h3>
+          <label className="small">Nama produk<input required placeholder="cth: Baju Silat Gayong PSSGUTM / Keychain" value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} /></label>
           <label className="small">Kategori Utama<input placeholder="cth: Pakaian / Aksesori / Cenderamata" value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} /></label>
-          <label className="small">Sub-kategori (pilihan)<input placeholder="cth: Design A / Edisi Terhad / Lengan Panjang" value={nf.sub_category} onChange={(e) => setNf({ ...nf, sub_category: e.target.value })} /></label>
+          <label className="small">Sub-kategori / Nama Design<input ref={subRef} placeholder="cth: Design A / Edisi Terhad / Lengan Panjang" value={nf.sub_category} onChange={(e) => setNf({ ...nf, sub_category: e.target.value })} /></label>
           <div style={{ display: "flex", gap: "1rem" }}>
             <label className="small" style={{ flex: 1 }}>Harga (RM)<input type="number" step="0.5" min="0" required value={nf.price} onChange={(e) => setNf({ ...nf, price: e.target.value })} /></label>
             <label className="small" style={{ flex: 1 }}>Baki stok<input type="number" min="0" required value={nf.stock} onChange={(e) => setNf({ ...nf, stock: e.target.value })} /></label>
