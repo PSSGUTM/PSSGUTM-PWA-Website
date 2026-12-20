@@ -412,6 +412,7 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
         "gather_place": go.gather_place or "",
         "return_place": go.return_place or "",
         "return_same": bool(go.return_same),
+        "pickup_mode": go.pickup_mode or "kedua",
         "fee": float(go.activity_fee or 0.0),
         "car_price": go.car_price,
         "motor_price": go.motor_price,

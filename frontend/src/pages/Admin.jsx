@@ -849,6 +849,8 @@ function Activities() {
   const blank = { name: "", destination: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", cutoff_time: "17:00", auto_finalise_time: "19:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
   const [f, setF] = useState(blank);
   const [edit, setEdit] = useState(null);
+  const [editPickup, setEditPickup] = useState(null);
+  const [editFee, setEditFee] = useState(null);
   const [openManifest, setOpenManifest] = useState(null);
 
   const add = async (e) => {
@@ -907,23 +909,32 @@ function Activities() {
   };
 
   const MODES = [["kedua", "Ahli pilih kolej atau tempat lain"], ["rumah", "Ahli ambil dari rumah / tempat sendiri"], ["kolej", "Ambil dari kolej sahaja"]];
-  const setPickup = (a) => {
-    const go = prompt("Tempat PERGI tetap, semua ahli wajib ikut (kosong = ahli pilih sendiri)", a.gather_place || "");
-    if (go === null) return;
-    let back = "", same = false;
-    const b = prompt("Tempat BALIK tetap (kosong = ahli pilih sendiri; taip = jika sama dengan tempat pergi)",
-      a.return_same ? "=" : (a.return_place || ""));
-    if (b === null) return;
-    if (b.trim() === "=") same = true; else back = b;
-    let mode = a.pickup_mode === "kumpul" ? "kedua" : a.pickup_mode;
-    if (!go.trim() || (!same && !back.trim())) {
-      const ans = prompt(`Bagi arah yang ahli pilih sendiri:\n${MODES.map((m, i) => `${i + 1} = ${m[1]}`).join("\n")}`, String(Math.max(0, MODES.findIndex((m) => m[0] === mode)) + 1));
-      if (ans === null) return;
-      const m = MODES[Number(ans) - 1];
-      if (!m) { alert("Pilih nombor 1 hingga 3"); return; }
-      mode = m[0];
-    }
-    api.put(`/admin/activities/${a.id}/pickup`, { pickup_mode: mode, gather_place: go, return_place: back, return_same: same }).then(load).catch(fail);
+  const openPickup = (a) => {
+    const isFixed = !!(a.gather_place || a.return_place || a.return_same);
+    setEditPickup({
+      id: a.id,
+      name: a.name,
+      choice: isFixed ? "tetap" : (a.pickup_mode === "kumpul" ? "kedua" : (a.pickup_mode || "kolej")),
+      gather_place: a.gather_place || "",
+      return_place: a.return_place || "",
+      return_same: !!a.return_same,
+    });
+  };
+  const savePickup = async (e) => {
+    e.preventDefault();
+    const fixed = editPickup.choice === "tetap";
+    const mode = fixed ? "kedua" : editPickup.choice;
+    try {
+      await api.put(`/admin/activities/${editPickup.id}/pickup`, {
+        pickup_mode: mode,
+        gather_place: fixed ? editPickup.gather_place : "",
+        return_place: fixed && !editPickup.return_same ? editPickup.return_place : "",
+        return_same: fixed ? !!editPickup.return_same : false,
+      });
+      setEditPickup(null);
+      load();
+      toast("Tetapan tempat disimpan ✅");
+    } catch (e2) { fail(e2); }
   };
   const setFunding = (a, by, settled) => api.put(`/admin/activities/${a.id}/funding`, {
     ...(by !== undefined ? { fee_by_assoc: by } : {}), ...(settled !== undefined ? { assoc_settled: settled } : {}) }).then(load).catch(fail);
@@ -932,17 +943,33 @@ function Activities() {
     if (confirm(to ? "Persatuan tanggung yuran ahli untuk aktiviti ini? Ahli tak perlu bayar; persatuan serah kepada BKK kemudian."
                    : "Ahli bayar semula (lalai)?")) setFunding(a, to);
   };
-  const setFee = (a) => {
-    const ask = (label, cur) => { const v = prompt(label, cur ?? ""); return v === null ? undefined : v.trim() === "" ? null : Number(v); };
-    const car = ask(`Harga SEKENDERAAN kereta untuk ${a.name} (RM; kosong = guna yuran tetap seorang)`, a.car_price); if (car === undefined) return;
-    let motor = null;
-    if (car !== null) {
-      motor = ask("Harga motosikal seorang (RM; lalai 3)", a.motor_price ?? 3); if (motor === undefined) return;
-    }
-    const km = ask("Jarak aktiviti (km; kosong = tak dihad)", a.km); if (km === undefined) return;
-    const mmax = ask("Motosikal dibenarkan jika jarak tak melebihi (km; lalai 10)", a.motor_max_km ?? 10); if (mmax === undefined) return;
-    const fee = ask("Yuran seorang (RM) — jika tidak guna harga sekenderaan (isi 0 jika percuma)", a.fee); if (fee === undefined) return;
-    api.put(`/admin/activities/${a.id}/fee`, { fee: fee ?? 0, km, motor_max_km: mmax, car_price: car, motor_price: motor }).then(load).catch(fail);
+  const openFee = (a) => {
+    setEditFee({
+      id: a.id,
+      name: a.name,
+      car_price: a.car_price ?? "",
+      motor_price: a.motor_price ?? "",
+      km: a.km ?? "",
+      motor_max_km: a.motor_max_km ?? 10,
+      fee: a.fee ?? 0,
+    });
+  };
+  const saveFee = async (e) => {
+    e.preventDefault();
+    const numOrNull = (v) => (v === "" || v == null ? null : Number(v));
+    const car = numOrNull(editFee.car_price);
+    try {
+      await api.put(`/admin/activities/${editFee.id}/fee`, {
+        fee: Number(editFee.fee || 0),
+        km: numOrNull(editFee.km),
+        motor_max_km: numOrNull(editFee.motor_max_km),
+        car_price: car,
+        motor_price: car !== null ? numOrNull(editFee.motor_price) : null,
+      });
+      setEditFee(null);
+      load();
+      toast("Yuran aktiviti dikemas kini ✅");
+    } catch (e2) { fail(e2); }
   };
 
   return (
@@ -964,7 +991,7 @@ function Activities() {
                   {a.destination && <div className="small">🎯 Destinasi: <b>{a.destination}</b></div>}
                   <div className="small muted">Pergi {a.go_date} (pickup {a.pickup_start}–{a.pickup_end}) · Balik {a.return_date} dari {a.return_time}</div>
                   <div className="small muted">⏰ Tutup tempahan {a.cutoff_time || "17:00"} · Auto-sah {a.auto_finalise_time || "19:00"}</div>
-                  <div className="small">📍 Pergi: {a.gather_place || "ahli pilih"} · Balik: {a.return_same ? (a.gather_place || "sama") : (a.return_place || "ahli pilih")}</div>
+                  <div className="small">📍 Pergi: {a.gather_place || (a.pickup_mode === "kolej" ? "Ambil dari kolej sahaja" : "Ahli pilih")} · Balik: {a.return_same ? (a.gather_place || "Sama") : (a.return_place || (a.pickup_mode === "kolej" ? "Hantar ke kolej sahaja" : "Ahli pilih"))}</div>
                   <div className="small">💸 {a.fee_by_assoc
                     ? <>Ditanggung persatuan{a.assoc_owed ? ` · persatuan perlu serah RM${a.assoc_owed.toFixed(2)} kepada BKK` : " · jumlah dikira selepas senarai disahkan"} · {a.assoc_settled ? "✅ sudah diserah" : "belum diserah"}{" "}
                       <button className="link" onClick={() => setFunding(a, undefined, !a.assoc_settled)}>{a.assoc_settled ? "Batal tanda" : "Tandakan sudah diserah"}</button></>
@@ -975,8 +1002,8 @@ function Activities() {
                   <button className="btn small" onClick={() => copyLink(a)}>🔗 Salin Pautan</button>
                   <button className="btn ghost small" onClick={() => downloadCsv(a)}>📥 CSV Penumpang</button>
                   <button className="btn ghost small" onClick={() => setEdit({ ...a })}>Ubah</button>
-                  <button className="btn ghost small" onClick={() => setPickup(a)}>Tempat</button>
-                  <button className="btn ghost small" onClick={() => setFee(a)}>Yuran</button>
+                  <button className="btn ghost small" onClick={() => openPickup(a)}>Tempat</button>
+                  <button className="btn ghost small" onClick={() => openFee(a)}>Yuran</button>
                   <button className="btn ghost small" onClick={() => toggleAssoc(a)}>{a.fee_by_assoc ? "Ahli bayar" : "Persatuan tanggung"}</button>
                   {!a.fee_by_assoc && (
                     <label className="btn ghost small" style={{ cursor: "pointer" }}>
@@ -1046,6 +1073,76 @@ function Activities() {
           <div className="actions" style={{ marginTop: ".6rem" }}>
             <button className="btn">Simpan Perubahan</button>
             <button type="button" className="btn ghost" onClick={() => setEdit(null)}>Batal</button>
+          </div>
+        </form>
+      )}
+
+      {editPickup && (
+        <form className="card" style={{ borderColor: "var(--accent)" }} onSubmit={savePickup}>
+          <h3>📍 Tetapan Tempat Ambil / Hantar: {editPickup.name}</h3>
+          <label className="small">
+            Pilih Mod Tempat dahulu:
+            <select value={editPickup.choice} onChange={(e) => setEditPickup({ ...editPickup, choice: e.target.value })}>
+              <option value="kolej">Ambil &amp; hantar dari kolej sahaja (ahli tak boleh ubah tempat)</option>
+              <option value="kedua">Ahli pilih kolej atau tempat sendiri</option>
+              <option value="rumah">Ahli isi alamat / tempat sendiri (cth: rumah / luar kolej)</option>
+              <option value="tetap">Tempat berkumpul tetap (semua ahli wajib ikut, tak boleh ubah)</option>
+            </select>
+          </label>
+          {editPickup.choice === "tetap" && (
+            <>
+              <label className="small">
+                Tempat PERGI tetap
+                <input required placeholder="cth: Bus Stop Utama / Kolej Tun Razak" maxLength={120} value={editPickup.gather_place} onChange={(e) => setEditPickup({ ...editPickup, gather_place: e.target.value })} />
+              </label>
+              <label className="small">
+                <input type="checkbox" checked={editPickup.return_same} onChange={(e) => setEditPickup({ ...editPickup, return_same: e.target.checked })} /> Balik ke tempat pergi yang sama
+              </label>
+              {!editPickup.return_same && (
+                <label className="small">
+                  Tempat BALIK tetap (kosong = ahli pilih)
+                  <input placeholder="cth: Bus Stop Utama" maxLength={120} value={editPickup.return_place} onChange={(e) => setEditPickup({ ...editPickup, return_place: e.target.value })} />
+                </label>
+              )}
+            </>
+          )}
+          <div className="actions" style={{ marginTop: ".6rem" }}>
+            <button className="btn">Simpan Tempat</button>
+            <button type="button" className="btn ghost" onClick={() => setEditPickup(null)}>Batal</button>
+          </div>
+        </form>
+      )}
+
+      {editFee && (
+        <form className="card" style={{ borderColor: "var(--accent)" }} onSubmit={saveFee}>
+          <h3>💰 Tetapan Yuran: {editFee.name}</h3>
+          <label className="small">
+            Yuran seorang (RM) — isi jika guna harga tetap seorang (0 = percuma)
+            <input type="number" min="0" max="200" step="0.5" value={editFee.fee} onChange={(e) => setEditFee({ ...editFee, fee: e.target.value })} />
+          </label>
+          <label className="small">
+            Harga SEKENDERAAN kereta (RM) — kosongkan jika guna yuran tetap seorang di atas
+            <input type="number" min="0" step="0.5" placeholder="Kosong = guna yuran tetap seorang" value={editFee.car_price} onChange={(e) => setEditFee({ ...editFee, car_price: e.target.value })} />
+          </label>
+          {editFee.car_price !== "" && editFee.car_price != null && (
+            <label className="small">
+              Harga motosikal seorang (RM)
+              <input type="number" min="0" step="0.5" value={editFee.motor_price} onChange={(e) => setEditFee({ ...editFee, motor_price: e.target.value })} />
+            </label>
+          )}
+          <div style={{ display: "flex", gap: ".6rem", flexWrap: "wrap" }}>
+            <label className="small" style={{ flex: "1 1 130px" }}>
+              Jarak aktiviti (km)
+              <input type="number" min="0" step="0.1" placeholder="Pilihan" value={editFee.km} onChange={(e) => setEditFee({ ...editFee, km: e.target.value })} />
+            </label>
+            <label className="small" style={{ flex: "1 1 130px" }}>
+              Had jarak motosikal (km)
+              <input type="number" min="0" step="0.5" value={editFee.motor_max_km} onChange={(e) => setEditFee({ ...editFee, motor_max_km: e.target.value })} />
+            </label>
+          </div>
+          <div className="actions" style={{ marginTop: ".6rem" }}>
+            <button className="btn">Simpan Yuran</button>
+            <button type="button" className="btn ghost" onClick={() => setEditFee(null)}>Batal</button>
           </div>
         </form>
       )}

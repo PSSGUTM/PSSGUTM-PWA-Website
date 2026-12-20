@@ -187,7 +187,10 @@ export default function ProgramLuar() {
           </p>
         )}
         <p className="small" style={{ margin: ".2rem 0" }}>
-          📍 Pergi: {prog.gather_place || "Pilih sendiri"} · Balik: {prog.return_same ? (prog.gather_place || "Sama") : (prog.return_place || "Pilih sendiri")}
+          📍 Pergi: {prog.gather_place || (prog.pickup_mode === "kolej" ? "Ambil dari kolej" : "Pilih sendiri")} · Balik:{" "}
+          {prog.return_same
+            ? (prog.gather_place || (prog.pickup_mode === "kolej" ? "Hantar ke kolej" : "Sama"))
+            : (prog.return_place || (prog.pickup_mode === "kolej" ? "Hantar ke kolej" : "Pilih sendiri"))}
         </p>
         <p className="small" style={{ margin: ".3rem 0 0" }}>
           {prog.fee_by_assoc
@@ -231,17 +234,23 @@ export default function ProgramLuar() {
                     <b>{fmtDate(d.training_date)}</b>
                     <span className={`badge ${evCls}`}>{evLbl}</span>
                   </div>
-                  {d.trips.map((t) => (
-                    <div key={t.id} className="row small" style={{ borderTop: "1px solid var(--line)", marginTop: ".35rem", paddingTop: ".35rem" }}>
-                      <span>
-                        <b>{DIR[t.direction]}</b> · {t.status === "cancelled" ? <span className="muted">Dibatalkan</span> : t.status === "skipped" ? <span className="muted">Tidak naik</span> : <span className="okmsg">Aktif</span>}
-                        {t.checkpoint && t.status !== "skipped" && <> · 📍 {t.checkpoint}</>}
-                      </span>
-                      {!d.closed && t.status !== "cancelled" && t.status !== "skipped" && d.event_status === "open" && (
-                        <button type="button" className="link" onClick={() => setPickupPlace(d, t.direction)}>Tukar tempat</button>
-                      )}
-                    </div>
-                  ))}
+                  {d.trips.map((t) => {
+                    const dirFixed = t.direction === "going"
+                      ? !!prog.gather_place
+                      : !!(prog.return_same ? prog.gather_place : prog.return_place);
+                    const canChangePlace = prog.pickup_mode !== "kolej" && !dirFixed;
+                    return (
+                      <div key={t.id} className="row small" style={{ borderTop: "1px solid var(--line)", marginTop: ".35rem", paddingTop: ".35rem" }}>
+                        <span>
+                          <b>{DIR[t.direction]}</b> · {t.status === "cancelled" ? <span className="muted">Dibatalkan</span> : t.status === "skipped" ? <span className="muted">Tidak naik</span> : <span className="okmsg">Aktif</span>}
+                          {t.checkpoint && t.status !== "skipped" && <> · 📍 {t.checkpoint}</>}
+                        </span>
+                        {!d.closed && t.status !== "cancelled" && t.status !== "skipped" && d.event_status === "open" && canChangePlace && (
+                          <button type="button" className="link" onClick={() => setPickupPlace(d, t.direction)}>Tukar tempat</button>
+                        )}
+                      </div>
+                    );
+                  })}
                   {d.car && (
                     <div className="note small" style={{ marginTop: ".5rem" }}>
                       🚗 <b>{d.car.name}</b> ({d.car.plate_no}) · {d.car.driver_name}{" "}

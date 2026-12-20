@@ -1090,6 +1090,29 @@ function MerchandiseBKUAdmin() {
 
   if (!data) return <p className="muted">Memuatkan katalog BKU…</p>;
   const items = data.items || [];
+  const covers = data.covers || {};
+  const uniqueNames = Array.from(new Set(items.map((x) => (x.name || "").trim()).filter(Boolean)));
+  const uploadCover = async (name, e) => {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    try {
+      const form = new FormData();
+      form.append("name", name);
+      form.append("file", f);
+      await sendForm("POST", "/persatuan/bku/merchandise/cover", form);
+      load();
+      toast(`Gambar pemuka untuk ${name} dimuat naik ✅`);
+    } catch (err) { fail(err); }
+  };
+  const deleteCover = async (name) => {
+    if (!confirm(`Padam gambar pemuka untuk '${name}'?`)) return;
+    try {
+      await api.del(`/persatuan/bku/merchandise/cover?name=${encodeURIComponent(name)}`);
+      load();
+      toast("Gambar pemuka dipadam");
+    } catch (err) { fail(err); }
+  };
 
   return (
     <div>
@@ -1102,6 +1125,27 @@ function MerchandiseBKUAdmin() {
 
       <div className="card">
         <h3>Senarai Produk Merchandise ({items.length})</h3>
+        {uniqueNames.length > 0 && (
+          <div style={{ marginBottom: ".8rem", paddingBottom: ".7rem", borderBottom: "1px solid var(--line)" }}>
+            <div className="small muted" style={{ marginBottom: ".4rem" }}>🖼️ Gambar Pemuka (Cover kad depan untuk setiap nama produk):</div>
+            <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap" }}>
+              {uniqueNames.map((nm) => {
+                const cov = covers[nm.toLowerCase()];
+                return (
+                  <div key={nm} style={{ display: "inline-flex", alignItems: "center", gap: ".4rem", padding: ".35rem .55rem", borderRadius: 8, border: "1px solid var(--line)", background: "rgba(255,255,255,0.02)" }}>
+                    {cov && <img src={imgUrl(cov)} alt="" style={{ width: 28, height: 28, borderRadius: 6, objectFit: "cover" }} />}
+                    <span className="small"><b>{nm}</b></span>
+                    <label className="link small" style={{ cursor: "pointer" }}>
+                      {cov ? "Tukar" : "+ Cover"}
+                      <input type="file" accept="image/*" hidden onChange={(e) => uploadCover(nm, e)} />
+                    </label>
+                    {cov && <button type="button" className="link small" style={{ color: "#e74c3c" }} onClick={() => deleteCover(nm)}>✕</button>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
         {items.length === 0 && <p className="muted small">Belum ada produk didaftarkan.</p>}
         {items.map((m) => (
           <div key={m.id} style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: ".8rem", padding: ".8rem 0", borderBottom: "1px solid var(--line)" }}>

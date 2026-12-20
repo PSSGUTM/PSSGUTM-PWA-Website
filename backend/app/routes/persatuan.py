@@ -2429,11 +2429,51 @@ def list_merchandise(user: models.User = Depends(get_current_user), db: Session 
     if not default_phone:
         default_phone = "0192278390"
 
+    covers = {}
+    for s in db.query(models.Setting).filter(models.Setting.key.like("bku_cover:%")).all():
+        if s.value:
+            covers[s.key.removeprefix("bku_cover:")] = s.value
+
     return {
         "items": [_merch_out(m) for m in items],
+        "covers": covers,
         "can_manage": can_manage,
         "default_phone": default_phone,
     }
+
+
+@router.post("/bku/merchandise/cover", dependencies=[Depends(need("can_merchandise"))])
+async def upload_merchandise_cover(name: str = Form(...), file: UploadFile = File(...), db: Session = Depends(get_db)):
+    key = f"bku_cover:{name.strip().lower()}"
+    if not name.strip():
+        raise HTTPException(400, "Nama produk diperlukan")
+    old = db.get(models.Setting, key)
+    if old and old.value:
+        try:
+            storage.delete(old.value)
+        except Exception:
+            pass
+    fname = await save_upload(file, prefix="bku_", images_only=True)
+    if old is None:
+        db.add(models.Setting(key=key, value=fname))
+    else:
+        old.value = fname
+    db.commit()
+    return {"ok": True, "cover": fname}
+
+
+@router.delete("/bku/merchandise/cover", dependencies=[Depends(need("can_merchandise"))])
+def delete_merchandise_cover(name: str, db: Session = Depends(get_db)):
+    key = f"bku_cover:{name.strip().lower()}"
+    old = db.get(models.Setting, key)
+    if old and old.value:
+        try:
+            storage.delete(old.value)
+        except Exception:
+            pass
+        old.value = ""
+        db.commit()
+    return {"ok": True}
 
 
 @router.post("/bku/merchandise", dependencies=[Depends(need("can_merchandise"))])
