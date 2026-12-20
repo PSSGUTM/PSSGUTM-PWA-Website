@@ -253,7 +253,8 @@ export function Simpanan() {
 export function MerchandiseBKU() {
   const [data, setData] = useState(null);
   const [category, setCategory] = useState("");
-  const [subCategory, setSubCategory] = useState("");
+  const [openGroup, setOpenGroup] = useState(null);
+  const [pickedVar, setPickedVar] = useState(0);
   useEffect(() => {
     api.get("/persatuan/bku/merchandise").then(setData).catch(() => setData({ items: [], can_manage: false, default_phone: "0192278390" }));
   }, []);
@@ -262,16 +263,29 @@ export function MerchandiseBKU() {
   const items = data.items || [];
   const categories = ["Semua", ...Array.from(new Set(items.map((x) => x.category).filter(Boolean)))];
   const byMain = category && category !== "Semua" ? items.filter((x) => x.category === category) : items;
-  const subCategories = ["Semua", ...Array.from(new Set(byMain.map((x) => x.sub_category).filter(Boolean)))];
-  const filtered = subCategory && subCategory !== "Semua" ? byMain.filter((x) => x.sub_category === subCategory) : byMain;
+
+  // Himpunkan produk dengan nama yang sama sebagai satu kad pemuka (variasi/design di dalam)
+  const groupMap = new Map();
+  byMain.forEach((it) => {
+    const key = (it.name || "").trim().toLowerCase();
+    if (!groupMap.has(key)) groupMap.set(key, { key, name: it.name, category: it.category, variants: [] });
+    groupMap.get(key).variants.push(it);
+  });
+  const groups = Array.from(groupMap.values());
+
+  const activeVariant = openGroup ? (openGroup.variants[pickedVar] || openGroup.variants[0]) : null;
+  const activePhone = activeVariant ? (activeVariant.contact_phone || data.default_phone || "0192278390").replace(/\D/g, "").replace(/^6/, "") : "";
+  const activeWaUrl = activeVariant
+    ? `https://wa.me/6${activePhone}?text=${encodeURIComponent(`Salam BKU PSSGUTM, saya berminat untuk membeli: ${activeVariant.name}${activeVariant.sub_category ? ` (${activeVariant.sub_category})` : ""} (RM${Number(activeVariant.price || 0).toFixed(2)}). Adakah stok masih ada?`)}`
+    : "";
 
   return (
     <div>
       <div className="card" style={{ background: "rgba(212,169,78,0.08)", border: "1px solid rgba(212,169,78,0.3)", marginBottom: "1rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: ".6rem" }}>
           <div>
-            <h3 style={{ margin: 0, color: "var(--primary)" }}>🛒 Merchandise & Jual Beli BKU</h3>
-            <span className="small muted">Dapatkan barangan rasmi PSSGUTM (pakaian, tanjak, sticker, cenderamata).</span>
+            <h3 style={{ margin: 0, color: "var(--primary)" }}>🛒 Merchandise &amp; Jual Beli BKU</h3>
+            <span className="small muted">Tekan mana-mana produk untuk lihat pilihan design, butiran &amp; buat tempahan.</span>
           </div>
           {data.can_manage && (
             <Link to="/persatuan" className="btn ghost small">⚙️ Urus Produk (BKU)</Link>
@@ -280,44 +294,34 @@ export function MerchandiseBKU() {
       </div>
 
       {categories.length > 2 && (
-        <div className="seg" style={{ marginBottom: subCategories.length > 2 ? ".5rem" : "1rem", flexWrap: "wrap" }}>
+        <div className="seg" style={{ marginBottom: "1rem", flexWrap: "wrap" }}>
           {categories.map((c) => (
-            <button key={c} className={(!category && c === "Semua") || category === c ? "on" : ""} onClick={() => { setCategory(c === "Semua" ? "" : c); setSubCategory(""); }}>
+            <button key={c} className={(!category && c === "Semua") || category === c ? "on" : ""} onClick={() => setCategory(c === "Semua" ? "" : c)}>
               {c}
             </button>
           ))}
         </div>
       )}
 
-      {subCategories.length > 2 && (
-        <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap", marginBottom: "1rem" }}>
-          {subCategories.map((sc) => {
-            const active = (!subCategory && sc === "Semua") || subCategory === sc;
-            return (
-              <button
-                key={sc}
-                type="button"
-                className={`chip ${active ? "on" : ""}`}
-                style={{ cursor: "pointer", border: active ? "1px solid var(--accent)" : "1px solid var(--line)", background: active ? "rgba(212,169,78,0.2)" : "transparent", color: "inherit" }}
-                onClick={() => setSubCategory(sc === "Semua" ? "" : sc)}
-              >
-                {sc}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {groups.length === 0 && <p className="muted">Belum ada produk merchandise didaftarkan.</p>}
 
-      {filtered.length === 0 && <p className="muted">Belum ada produk merchandise didaftarkan.</p>}
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: "1rem" }}>
-        {filtered.map((item) => {
-          const phone = (item.contact_phone || data.default_phone || "0192278390").replace(/\D/g, "").replace(/^6/, "");
-          const waUrl = `https://wa.me/6${phone}?text=${encodeURIComponent(`Salam BKU PSSGUTM, saya berminat untuk membeli: ${item.name} (RM${item.price.toFixed(2)}). Adakah stok masih ada?`)}`;
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: "1rem" }}>
+        {groups.map((g) => {
+          const cover = g.variants.find((v) => v.image)?.image || "";
+          const prices = g.variants.map((v) => Number(v.price || 0));
+          const minP = Math.min(...prices), maxP = Math.max(...prices);
+          const priceTxt = minP === maxP ? `RM${minP.toFixed(2)}` : `RM${minP.toFixed(2)} – RM${maxP.toFixed(2)}`;
+          const totalStock = g.variants.reduce((acc, v) => acc + Number(v.stock || 0), 0);
+          const designs = g.variants.map((v) => v.sub_category).filter(Boolean);
           return (
-            <div className="card" key={item.id} style={{ display: "flex", flexDirection: "column", height: "100%", margin: 0 }}>
-              {item.image ? (
-                <img src={imgUrl(item.image)} alt={item.name} style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)", marginBottom: ".8rem" }} />
+            <div
+              className="card"
+              key={g.key}
+              onClick={() => { setOpenGroup(g); setPickedVar(0); }}
+              style={{ display: "flex", flexDirection: "column", height: "100%", margin: 0, cursor: "pointer" }}
+            >
+              {cover ? (
+                <img src={imgUrl(cover)} alt={g.name} style={{ width: "100%", height: 180, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)", marginBottom: ".8rem" }} />
               ) : (
                 <div style={{ width: "100%", height: 140, borderRadius: 10, background: "rgba(255,255,255,0.03)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "2.5rem", marginBottom: ".8rem" }}>
                   🥋
@@ -325,25 +329,90 @@ export function MerchandiseBKU() {
               )}
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: ".5rem" }}>
-                  <b style={{ fontSize: "1.05rem" }}>{item.name}</b>
-                  <b style={{ color: "var(--primary)", fontSize: "1.1rem" }}>RM{Number(item.price || 0).toFixed(2)}</b>
+                  <b style={{ fontSize: "1.05rem" }}>{g.name}</b>
+                  <b style={{ color: "var(--primary)", fontSize: "1.05rem", whiteSpace: "nowrap" }}>{priceTxt}</b>
                 </div>
-                {item.category && <span className="chip" style={{ marginTop: ".3rem" }}>{item.category}</span>}{" "}
-                {item.sub_category && <span className="chip" style={{ marginTop: ".3rem" }}>{item.sub_category}</span>}
-                {item.description && <p className="small muted" style={{ whiteSpace: "pre-wrap", margin: ".6rem 0" }}>{item.description}</p>}
-                <div className="small muted" style={{ marginTop: ".4rem" }}>
-                  Baki stok: <b>{item.stock > 0 ? `${item.stock} unit` : <span style={{ color: "#e74c3c" }}>Habis</span>}</b>
+                <div style={{ display: "flex", gap: ".3rem", flexWrap: "wrap", marginTop: ".35rem" }}>
+                  {g.category && <span className="chip">{g.category}</span>}
+                  {g.variants.length > 1 && <span className="chip" style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>{g.variants.length} design</span>}
+                  {g.variants.length === 1 && designs[0] && <span className="chip">{designs[0]}</span>}
+                </div>
+                <div className="small muted" style={{ marginTop: ".5rem" }}>
+                  Stok: <b>{totalStock > 0 ? `${totalStock} unit` : <span style={{ color: "#e74c3c" }}>Habis</span>}</b>
                 </div>
               </div>
-              <div style={{ marginTop: "1rem" }}>
-                <a className="btn wide" href={waUrl} target="_blank" rel="noreferrer" style={{ textAlign: "center", textDecoration: "none" }}>
-                  💬 Tempah via WhatsApp
-                </a>
+              <div style={{ marginTop: ".85rem" }}>
+                <button type="button" className="btn wide">
+                  {g.variants.length > 1 ? `Lihat ${g.variants.length} Design →` : "Lihat Butiran & Tempah →"}
+                </button>
               </div>
             </div>
           );
         })}
       </div>
+
+      {openGroup && activeVariant && (
+        <div
+          role="dialog"
+          onClick={() => setOpenGroup(null)}
+          style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.82)", padding: "1rem", display: "flex", alignItems: "center", justifyContent: "center" }}
+        >
+          <div className="card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460, width: "100%", maxHeight: "90vh", overflow: "auto", margin: 0, borderColor: "var(--accent)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".5rem", marginBottom: ".6rem" }}>
+              <h3 style={{ margin: 0 }}>{openGroup.name}</h3>
+              <button type="button" className="btn ghost small" onClick={() => setOpenGroup(null)}>✕</button>
+            </div>
+            {activeVariant.image ? (
+              <img src={imgUrl(activeVariant.image)} alt={activeVariant.name} style={{ width: "100%", maxHeight: 260, objectFit: "cover", borderRadius: 10, border: "1px solid var(--line)", marginBottom: ".8rem" }} />
+            ) : (
+              <div style={{ width: "100%", height: 150, borderRadius: 10, background: "rgba(255,255,255,0.03)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "3rem", marginBottom: ".8rem" }}>
+                🥋
+              </div>
+            )}
+
+            {openGroup.variants.length > 1 && (
+              <div style={{ marginBottom: ".8rem" }}>
+                <div className="small muted" style={{ marginBottom: ".35rem" }}>Pilih Design / Variasi:</div>
+                <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
+                  {openGroup.variants.map((v, idx) => {
+                    const active = idx === pickedVar;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        className={`chip ${active ? "on" : ""}`}
+                        style={{ cursor: "pointer", padding: ".35rem .7rem", border: active ? "1.5px solid var(--accent)" : "1px solid var(--line)", background: active ? "rgba(212,169,78,0.22)" : "transparent", color: "inherit", fontWeight: active ? 700 : 400 }}
+                        onClick={() => setPickedVar(idx)}
+                      >
+                        {v.sub_category || `Pilihan ${idx + 1}`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: ".4rem" }}>
+              <div>
+                {activeVariant.category && <span className="chip">{activeVariant.category}</span>}{" "}
+                {activeVariant.sub_category && <span className="chip" style={{ borderColor: "var(--accent)", color: "var(--accent)" }}>{activeVariant.sub_category}</span>}
+              </div>
+              <b style={{ color: "var(--primary)", fontSize: "1.2rem" }}>RM{Number(activeVariant.price || 0).toFixed(2)}</b>
+            </div>
+            <div className="small muted">
+              Baki stok: <b>{activeVariant.stock > 0 ? `${activeVariant.stock} unit` : <span style={{ color: "#e74c3c" }}>Habis</span>}</b>
+            </div>
+            {activeVariant.description && (
+              <p className="small" style={{ whiteSpace: "pre-wrap", margin: ".7rem 0", padding: ".6rem", borderRadius: 8, background: "rgba(255,255,255,0.03)" }}>
+                {activeVariant.description}
+              </p>
+            )}
+            <a className="btn wide" href={activeWaUrl} target="_blank" rel="noreferrer" style={{ textAlign: "center", textDecoration: "none", marginTop: ".6rem" }}>
+              💬 Tempah via WhatsApp
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

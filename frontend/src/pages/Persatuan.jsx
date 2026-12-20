@@ -1096,7 +1096,7 @@ function MerchandiseBKUAdmin() {
       <div className="card" style={{ background: "rgba(212,169,78,0.08)", border: "1px solid rgba(212,169,78,0.3)" }}>
         <h3 style={{ margin: 0, color: "var(--primary)" }}>🛒 Pengurusan Merchandise & Jual Beli (BKU)</h3>
         <p className="small muted" style={{ margin: ".4rem 0 0" }}>
-          Urus barangan jualan rasmi PSSGUTM (baju silat, tengkolok, tanjak, sticker, lanyard, dll). Ahli boleh melihat katalog di Laman Muka Depan dan membuat pesanan WhatsApp.
+          Urus barangan jualan rasmi PSSGUTM. Untuk himpunkan beberapa design/jenis di bawah <b>satu kad produk</b> yang sama, guna <b>Nama Produk</b> yang sama dan isi nama design di ruangan <b>Sub-kategori</b>.
         </p>
       </div>
 
