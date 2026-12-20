@@ -1029,7 +1029,7 @@ function MerchandiseBKUAdmin() {
   const toast = useToast();
   const [data, load] = useLoad("/persatuan/bku/merchandise");
   const [edit, setEdit] = useState(null);
-  const [nf, setNf] = useState({ name: "", category: "Merchandise", price: 0, stock: 1, description: "", contact_phone: "", active: true });
+  const [nf, setNf] = useState({ name: "", category: "Merchandise", sub_category: "", price: 0, stock: 1, description: "", contact_phone: "", active: true });
   const fileRefs = useRef({});
 
   const uploadPhoto = async (id, e) => {
@@ -1068,7 +1068,7 @@ function MerchandiseBKUAdmin() {
         price: Number(nf.price || 0),
         stock: Number(nf.stock || 0)
       });
-      setNf({ name: "", category: "Merchandise", price: 0, stock: 1, description: "", contact_phone: "", active: true });
+      setNf({ name: "", category: "Merchandise", sub_category: "", price: 0, stock: 1, description: "", contact_phone: "", active: true });
       load();
       toast("Produk baharu ditambah ✅");
     } catch (err) { fail(err); }
@@ -1112,7 +1112,7 @@ function MerchandiseBKUAdmin() {
                 <div style={{ width: 50, height: 50, borderRadius: 8, background: "rgba(255,255,255,0.05)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontSize: "1.5rem" }}>🥋</div>
               )}
               <div style={{ minWidth: 0 }}>
-                <b>{m.name}</b> {m.category && <span className="chip">{m.category}</span>}{!m.active && <span className="badge bad">Tidak aktif</span>}<br />
+                <b>{m.name}</b> {m.category && <span className="chip">{m.category}</span>} {m.sub_category && <span className="chip">{m.sub_category}</span>}{!m.active && <span className="badge bad">Tidak aktif</span>}<br />
                 <span className="small muted">
                   Harga: <b style={{ color: "var(--primary)" }}>RM{Number(m.price || 0).toFixed(2)}</b> · Stok: <b>{m.stock}</b> · WhatsApp: {m.contact_phone || data.default_phone}
                 </span>
@@ -1135,7 +1135,8 @@ function MerchandiseBKUAdmin() {
         <form className="card" onSubmit={saveEdit}>
           <h3>Kemas kini: {edit.name}</h3>
           <label className="small">Nama produk<input required value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label>
-          <label className="small">Kategori<input value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} placeholder="cth: Pakaian, Tanjak, Cenderamata" /></label>
+          <label className="small">Kategori Utama<input value={edit.category} onChange={(e) => setEdit({ ...edit, category: e.target.value })} placeholder="cth: Pakaian, Tanjak, Cenderamata" /></label>
+          <label className="small">Sub-kategori (pilihan)<input value={edit.sub_category || ""} onChange={(e) => setEdit({ ...edit, sub_category: e.target.value })} placeholder="cth: Design Rasmi, Lengan Panjang, Saiz L" /></label>
           <div style={{ display: "flex", gap: "1rem" }}>
             <label className="small" style={{ flex: 1 }}>Harga (RM)<input type="number" step="0.5" min="0" required value={edit.price} onChange={(e) => setEdit({ ...edit, price: e.target.value })} /></label>
             <label className="small" style={{ flex: 1 }}>Baki stok<input type="number" min="0" required value={edit.stock} onChange={(e) => setEdit({ ...edit, stock: e.target.value })} /></label>
@@ -1152,7 +1153,8 @@ function MerchandiseBKUAdmin() {
         <form className="card" onSubmit={saveNew}>
           <h3>+ Tambah Produk Merchandise</h3>
           <label className="small">Nama produk<input required placeholder="cth: Baju Silat Gayong PSSGUTM / Tanjak" value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} /></label>
-          <label className="small">Kategori<input placeholder="cth: Pakaian / Aksesori / Cenderamata" value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} /></label>
+          <label className="small">Kategori Utama<input placeholder="cth: Pakaian / Aksesori / Cenderamata" value={nf.category} onChange={(e) => setNf({ ...nf, category: e.target.value })} /></label>
+          <label className="small">Sub-kategori (pilihan)<input placeholder="cth: Design A / Edisi Terhad / Lengan Panjang" value={nf.sub_category} onChange={(e) => setNf({ ...nf, sub_category: e.target.value })} /></label>
           <div style={{ display: "flex", gap: "1rem" }}>
             <label className="small" style={{ flex: 1 }}>Harga (RM)<input type="number" step="0.5" min="0" required value={nf.price} onChange={(e) => setNf({ ...nf, price: e.target.value })} /></label>
             <label className="small" style={{ flex: 1 }}>Baki stok<input type="number" min="0" required value={nf.stock} onChange={(e) => setNf({ ...nf, stock: e.target.value })} /></label>

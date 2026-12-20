@@ -208,23 +208,85 @@ function NeedTransport({ e, onChange }) {
 
 /* ---------- Penumpang ---------- */
 function Passengers() {
-  const [dates, , derr] = useLoad("/admin/dashboard");
+  const [dates, setDates] = useState(null);
+  const [derr, setDerr] = useState("");
   const [sel, setSel] = useState("");
   const [rows, load, err] = useLoad(sel ? `/admin/passengers?training_date=${sel}` : null, [sel]);
-  useEffect(() => { if (dates && !sel && dates[0]) setSel(dates[0].training_date); }, [dates]);
+  const [allUsers, setAllUsers] = useState([]);
+  const [vehicles, setVehicles] = useState([]);
+  const [qUser, setQUser] = useState("");
+  const [pickedUser, setPickedUser] = useState(null);
+  const [addDir, setAddDir] = useState({ going: true, returning: true, vehicle_id: "" });
+
+  useEffect(() => {
+    Promise.all([
+      api.get("/admin/dashboard"),
+      api.get("/admin/activities").catch(() => []),
+      api.get("/admin/users").catch(() => []),
+      api.get("/admin/vehicles").catch(() => []),
+    ]).then(([d, acts, us, vs]) => {
+      const ext = (acts || []).flatMap((a) =>
+        (a.events || []).map((ev) => ({ ...ev, session_name: `📌 ${a.name}` }))
+      );
+      const merged = [...d, ...ext];
+      merged.sort((a, b) => String(a.training_date).localeCompare(String(b.training_date)));
+      setDates(merged);
+      if (merged[0]) setSel(merged[0].training_date);
+      setAllUsers(us || []);
+      setVehicles((vs || []).filter((v) => v.active && v.approval === "approved"));
+    }).catch((e) => setDerr(e.message));
+  }, []);
+
   if (!dates) return <p className="muted">{derr || "Memuatkan..."}</p>;
+  const curEvent = dates.find((d) => d.training_date === sel);
   const cancel = async (user_id, name) => {
     if (!confirm(`Batalkan semua trip ${name}? Bayaran yang dah dibuat dibawa sebagai kredit.`)) return;
     await api.post("/admin/bookings/cancel", { user_id, training_date: sel }).catch(fail);
     load();
   };
-  const isAct = !!(dates.find((d) => d.training_date === sel) || {}).is_activity;
+  const isAct = !!curEvent?.is_activity;
   const changePlace = async (r) => {
     const arah = r.direction === "returning" ? "hantar (balik)" : "ambil (pergi)";
     const v = prompt(`Tempat ${arah} ${r.name} (kosong = kembali ke checkpoint kolej)`, r.pickup_place || "");
     if (v === null) return;
     try { await api.put("/admin/bookings/pickup", { user_id: r.user_id, training_date: sel, place: v.trim(), direction: r.direction }); load(); } catch (e2) { fail(e2); }
   };
+  const assignVeh = async (user_id, vehicle_id) => {
+    try {
+      await api.post("/admin/bookings/assign", { user_id, training_date: sel, vehicle_id: vehicle_id ? Number(vehicle_id) : null });
+      load();
+    } catch (e2) { fail(e2); }
+  };
+  const addManual = async (e) => {
+    e.preventDefault();
+    if (!pickedUser || !curEvent?.session_id) return;
+    try {
+      await api.post("/admin/bookings/add", {
+        user_id: pickedUser.id,
+        training_date: sel,
+        session_id: curEvent.session_id,
+        going: addDir.going,
+        returning: addDir.returning,
+      });
+      if (addDir.vehicle_id) {
+        await api.post("/admin/bookings/assign", {
+          user_id: pickedUser.id,
+          training_date: sel,
+          vehicle_id: Number(addDir.vehicle_id),
+        });
+      }
+      setPickedUser(null);
+      setQUser("");
+      setAddDir({ going: true, returning: true, vehicle_id: "" });
+      load();
+    } catch (e2) { fail(e2); }
+  };
+  const matchedUsers = qUser.trim().length >= 2
+    ? allUsers.filter((u) => {
+        const ql = qUser.trim().toLowerCase();
+        return (u.name || "").toLowerCase().includes(ql) || (u.member_no || "").toLowerCase().includes(ql);
+      }).slice(0, 8)
+    : [];
   const seen = new Set();
   const conf = (rows || []).filter((r) => r.status === "confirmed");
   const uniq = new Map(conf.map((r) => [r.user_id, r]));
@@ -236,8 +298,44 @@ function Passengers() {
   return (
     <>
       <select value={sel} onChange={(e) => setSel(e.target.value)}>
-        {dates.map((d) => <option key={d.training_date} value={d.training_date}>{fmtDate(d.training_date)}</option>)}
+        {dates.map((d) => (
+          <option key={`${d.training_date}-${d.session_id || d.event_id}`} value={d.training_date}>
+            {fmtDate(d.training_date)} {d.is_activity ? `(${d.session_name})` : ""}
+          </option>
+        ))}
       </select>
+      {curEvent && (
+        <form className="card" onSubmit={addManual}>
+          <h3 style={{ marginTop: 0 }}>+ Tambah Ahli ke Senarai (Manual / Lepas Tutup)</h3>
+          <p className="small muted" style={{ marginTop: "-.2rem" }}>Admin boleh masukkan ahli walaupun selepas waktu tutup (cth selepas 5 petang) dan terus tetapkan kenderaan.</p>
+          {!pickedUser ? (
+            <>
+              <input placeholder="Cari nama atau no. ahli…" value={qUser} onChange={(e) => setQUser(e.target.value)} />
+              {matchedUsers.map((u) => (
+                <div key={u.id} className="row small" style={{ cursor: "pointer" }} onClick={() => { setPickedUser(u); setQUser(""); }}>
+                  <span>+ {u.name}</span><span className="muted">{u.member_no}</span>
+                </div>
+              ))}
+            </>
+          ) : (
+            <div style={{ display: "grid", gap: ".45rem" }}>
+              <div className="row small">
+                <b>{pickedUser.name} ({pickedUser.member_no})</b>
+                <button type="button" className="link" onClick={() => setPickedUser(null)}>Tukar ahli</button>
+              </div>
+              <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>
+                <label className="small"><input type="checkbox" checked={addDir.going} onChange={(e) => setAddDir({ ...addDir, going: e.target.checked })} /> Pergi</label>
+                <label className="small"><input type="checkbox" checked={addDir.returning} onChange={(e) => setAddDir({ ...addDir, returning: e.target.checked })} /> Balik</label>
+              </div>
+              <select value={addDir.vehicle_id} onChange={(e) => setAddDir({ ...addDir, vehicle_id: e.target.value })}>
+                <option value="">Susunan automatik / Pilih kenderaan kemudian</option>
+                {vehicles.map((v) => <option key={v.id} value={v.id}>{TYPE[v.vehicle_type]} {v.name} ({v.plate_no})</option>)}
+              </select>
+              <button className="btn small">Masukkan ke Senarai</button>
+            </div>
+          )}
+        </form>
+      )}
       {rows && (
         <section className="card">
           <h3>Jumlah penumpang: {people.length} orang</h3>
@@ -266,6 +364,12 @@ function Passengers() {
             <div className="small"><a href={`tel:${r.phone}`}>📞 {r.phone}</a> · {r.member_no}
               {r.status === "confirmed" && isAct && <button className="link" onClick={() => changePlace(r)}> Tukar tempat {r.direction === "returning" ? "balik" : "pergi"}</button>}
               {first && r.status === "confirmed" && <button className="link" onClick={() => cancel(r.user_id, r.name)}> Batalkan</button>}</div>
+            {first && r.status === "confirmed" && vehicles.length > 0 && (
+              <select style={{ marginTop: ".35rem" }} value={r.vehicle_id || ""} onChange={(e) => assignVeh(r.user_id, e.target.value)}>
+                <option value="">— Pilih / tukar kenderaan secara manual —</option>
+                {vehicles.map((v) => <option key={v.id} value={v.id}>{TYPE[v.vehicle_type]} {v.name} ({v.plate_no})</option>)}
+              </select>
+            )}
           </div>
         );
       })}
@@ -786,6 +890,15 @@ function Activities() {
     api.upload(`/admin/activities/${a.id}/qr`, file).then(() => { toast("QR bayaran aktiviti luar disimpan ✅"); load(); }).catch(fail);
   };
   const delQr = (a) => confirm(`Padam QR bayaran untuk ${a.name}?`) && api.del(`/admin/activities/${a.id}/qr`).then(() => { toast("QR dipadam"); load(); }).catch(fail);
+  const downloadCsv = async (a) => {
+    try {
+      const u = await api.blobUrl(`/admin/activities/${a.id}/csv`);
+      const el = document.createElement("a");
+      el.href = u;
+      el.download = `${(a.name || "aktiviti_luar").replace(/\s+/g, "_")}_penumpang.csv`;
+      el.click();
+    } catch (e2) { fail(e2); }
+  };
 
   const copyLink = (a) => {
     const url = `${window.location.origin}${a.link_path || `/program/${a.id}`}`;
@@ -860,6 +973,7 @@ function Activities() {
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: ".4rem" }}>
                   <button className="btn small" onClick={() => copyLink(a)}>🔗 Salin Pautan</button>
+                  <button className="btn ghost small" onClick={() => downloadCsv(a)}>📥 CSV Penumpang</button>
                   <button className="btn ghost small" onClick={() => setEdit({ ...a })}>Ubah</button>
                   <button className="btn ghost small" onClick={() => setPickup(a)}>Tempat</button>
                   <button className="btn ghost small" onClick={() => setFee(a)}>Yuran</button>

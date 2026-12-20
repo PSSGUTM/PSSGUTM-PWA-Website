@@ -253,6 +253,7 @@ export function Simpanan() {
 export function MerchandiseBKU() {
   const [data, setData] = useState(null);
   const [category, setCategory] = useState("");
+  const [subCategory, setSubCategory] = useState("");
   useEffect(() => {
     api.get("/persatuan/bku/merchandise").then(setData).catch(() => setData({ items: [], can_manage: false, default_phone: "0192278390" }));
   }, []);
@@ -260,7 +261,9 @@ export function MerchandiseBKU() {
   if (!data) return <p className="muted">Memuatkan katalog merchandise…</p>;
   const items = data.items || [];
   const categories = ["Semua", ...Array.from(new Set(items.map((x) => x.category).filter(Boolean)))];
-  const filtered = category && category !== "Semua" ? items.filter((x) => x.category === category) : items;
+  const byMain = category && category !== "Semua" ? items.filter((x) => x.category === category) : items;
+  const subCategories = ["Semua", ...Array.from(new Set(byMain.map((x) => x.sub_category).filter(Boolean)))];
+  const filtered = subCategory && subCategory !== "Semua" ? byMain.filter((x) => x.sub_category === subCategory) : byMain;
 
   return (
     <div>
@@ -277,12 +280,31 @@ export function MerchandiseBKU() {
       </div>
 
       {categories.length > 2 && (
-        <div className="seg" style={{ marginBottom: "1rem", flexWrap: "wrap" }}>
+        <div className="seg" style={{ marginBottom: subCategories.length > 2 ? ".5rem" : "1rem", flexWrap: "wrap" }}>
           {categories.map((c) => (
-            <button key={c} className={(!category && c === "Semua") || category === c ? "on" : ""} onClick={() => setCategory(c === "Semua" ? "" : c)}>
+            <button key={c} className={(!category && c === "Semua") || category === c ? "on" : ""} onClick={() => { setCategory(c === "Semua" ? "" : c); setSubCategory(""); }}>
               {c}
             </button>
           ))}
+        </div>
+      )}
+
+      {subCategories.length > 2 && (
+        <div style={{ display: "flex", gap: ".4rem", flexWrap: "wrap", marginBottom: "1rem" }}>
+          {subCategories.map((sc) => {
+            const active = (!subCategory && sc === "Semua") || subCategory === sc;
+            return (
+              <button
+                key={sc}
+                type="button"
+                className={`chip ${active ? "on" : ""}`}
+                style={{ cursor: "pointer", border: active ? "1px solid var(--accent)" : "1px solid var(--line)", background: active ? "rgba(212,169,78,0.2)" : "transparent", color: "inherit" }}
+                onClick={() => setSubCategory(sc === "Semua" ? "" : sc)}
+              >
+                {sc}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -306,7 +328,8 @@ export function MerchandiseBKU() {
                   <b style={{ fontSize: "1.05rem" }}>{item.name}</b>
                   <b style={{ color: "var(--primary)", fontSize: "1.1rem" }}>RM{Number(item.price || 0).toFixed(2)}</b>
                 </div>
-                {item.category && <span className="chip" style={{ marginTop: ".3rem" }}>{item.category}</span>}
+                {item.category && <span className="chip" style={{ marginTop: ".3rem" }}>{item.category}</span>}{" "}
+                {item.sub_category && <span className="chip" style={{ marginTop: ".3rem" }}>{item.sub_category}</span>}
                 {item.description && <p className="small muted" style={{ whiteSpace: "pre-wrap", margin: ".6rem 0" }}>{item.description}</p>}
                 <div className="small muted" style={{ marginTop: ".4rem" }}>
                   Baki stok: <b>{item.stock > 0 ? `${item.stock} unit` : <span style={{ color: "#e74c3c" }}>Habis</span>}</b>

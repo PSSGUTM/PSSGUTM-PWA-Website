@@ -187,6 +187,7 @@ class MerchandiseItem(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(140), index=True)
     category: Mapped[str] = mapped_column(String(60), default="Merchandise")
+    sub_category: Mapped[str] = mapped_column(String(80), default="")
     price: Mapped[float] = mapped_column(Float, default=0.0)
     stock: Mapped[int] = mapped_column(Integer, default=0)
     description: Mapped[str] = mapped_column(Text, default="")

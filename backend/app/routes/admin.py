@@ -1449,6 +1449,53 @@ def delete_activity_qr(key: str, db: Session = Depends(get_db)):
     return _group_out(key, _activity_groups(db)[key], db)
 
 
+@router.get("/activities/{key}/csv")
+def activity_csv(key: str, db: Session = Depends(get_db)):
+    """Muat turun senarai CSV ahli yang memohon pengangkutan untuk aktiviti luar ini."""
+    legs = _activity_groups(db).get(key)
+    if not legs:
+        raise HTTPException(404, "Aktiviti tak jumpa")
+    sids = [s.id for s in legs]
+    rows = (db.query(models.Booking, models.User)
+            .join(models.User, models.User.id == models.Booking.user_id)
+            .filter(models.Booking.session_id.in_(sids),
+                    models.Booking.status.in_((BookingStatus.confirmed, BookingStatus.ineligible)))
+            .order_by(models.Booking.training_date, models.User.name, models.Booking.direction).all())
+    points = {p.id: p.name for p in db.query(models.PickupPoint)}
+    vehicles = {v.id: v for v in db.query(models.Vehicle)}
+    colleges = {c.id: c.code for c in db.query(models.College)}
+    payments = {(p.user_id, p.training_date): p for p in db.query(models.Payment).filter(
+        models.Payment.training_date.in_([s.one_off_date for s in legs])
+    )}
+    headers = ["Tarikh", "Arah", "Nama Ahli", "No Ahli", "Jantina", "No Telefon", "Kolej", "Blok", "Tempat Ambil/Hantar", "Kenderaan", "No Plat", "Status", "Bayaran (RM)", "Status Bayaran"]
+    csv_rows = []
+    for b, u in rows:
+        v = vehicles.get(b.vehicle_id) if b.vehicle_id else None
+        pay = payments.get((u.id, b.training_date))
+        csv_rows.append([
+            b.training_date.isoformat(),
+            "Pergi" if b.direction == Direction.going else "Balik",
+            u.name,
+            u.member_no or "",
+            "Lelaki" if u.gender == Gender.male else "Perempuan" if u.gender == Gender.female else "",
+            u.phone or "",
+            colleges.get(u.college_id) or u.college_other or "",
+            u.block or "",
+            svc.pickup_label(b, points) or "",
+            v.name if v else ("E-hailing" if b.ehailing else "Belum ditetapkan"),
+            v.plate_no if v else "",
+            b.status.value,
+            f"{svc.payment_due(pay):.2f}" if pay else "0.00",
+            pay.status.value if pay else "-",
+        ])
+    safe_name = re.sub(r"[^A-Za-z0-9_-]+", "_", legs[0].name.removesuffix(" (pergi)")).strip("_") or "aktiviti_luar"
+    return Response(
+        _csv(headers, csv_rows).encode("utf-8-sig"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_penumpang.csv"'},
+    )
+
+
 class ActivityFeeIn(BaseModel):
     fee: float = Field(default=0.0, ge=0, le=200)
     km: float | None = Field(default=None, ge=0, le=2000)

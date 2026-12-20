@@ -2385,6 +2385,7 @@ def set_bit_contact(data: dict, db: Session = Depends(get_db)):
 class MerchandiseIn(BaseModel):
     name: str = Field(min_length=2, max_length=140)
     category: str = Field(default="Merchandise", max_length=60)
+    sub_category: str = Field(default="", max_length=80)
     price: float = Field(default=0.0, ge=0.0)
     stock: int = Field(default=0, ge=0)
     description: str = Field(default="", max_length=2000)
@@ -2397,6 +2398,7 @@ def _merch_out(m: MerchandiseItem) -> dict:
         "id": m.id,
         "name": m.name,
         "category": m.category,
+        "sub_category": getattr(m, "sub_category", "") or "",
         "price": float(m.price or 0.0),
         "stock": m.stock,
         "description": m.description or "",
@@ -2439,6 +2441,7 @@ def add_merchandise(data: MerchandiseIn, db: Session = Depends(get_db)):
     m = MerchandiseItem(
         name=data.name.strip(),
         category=data.category.strip() or "Merchandise",
+        sub_category=data.sub_category.strip(),
         price=data.price,
         stock=data.stock,
         description=data.description.strip(),
@@ -2458,6 +2461,7 @@ def edit_merchandise(mid: int, data: MerchandiseIn, db: Session = Depends(get_db
         raise HTTPException(404, "Barang merchandise tidak dijumpai")
     m.name = data.name.strip()
     m.category = data.category.strip() or "Merchandise"
+    m.sub_category = data.sub_category.strip()
     m.price = data.price
     m.stock = data.stock
     m.description = data.description.strip()

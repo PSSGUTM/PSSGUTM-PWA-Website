@@ -105,6 +105,11 @@ def run_migrations():
             if name not in blcols:
                 with engine.begin() as conn:
                     conn.execute(text(f"ALTER TABLE belt_levels ADD COLUMN {name} {ddl}"))
+    if "merchandise_items" in insp.get_table_names():
+        mcols = {c["name"] for c in insp.get_columns("merchandise_items")}
+        if "sub_category" not in mcols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE merchandise_items ADD COLUMN sub_category VARCHAR(80) DEFAULT ''"))
 
 
 def _drop_pickup_unique(insp):

@@ -2032,7 +2032,7 @@ def event_overview(db: Session, ev: models.TrainingEvent) -> dict:
     s = db.get(models.TrainingSession, ev.session_id)
     venue = db.get(models.Venue, ev.venue_id) if ev.venue_id else None
     rows = db.query(models.Booking).filter_by(training_date=d, session_id=ev.session_id).all()
-    out = {"event_id": ev.id, "training_date": d.isoformat(), "session_name": s.name,
+    out = {"event_id": ev.id, "session_id": ev.session_id, "training_date": d.isoformat(), "session_name": s.name,
            "start_time": s.start_time.strftime("%H:%M"), "status": ev.status.value,
            "venue": {"id": venue.id, "name": venue.name, "excluded": venue.excluded_codes} if venue else None,
            "warnings": []}
