@@ -51,7 +51,7 @@ const waLink = (phone, text) => {
 export function TextPage({ pageKey }) {
   const toast = useToast();
   const [p, setP] = useState(null);
-  const [contacts, setContacts] = useState({ bkk: "", bit: "", bku: "" });
+  const [contacts, setContacts] = useState({ bkk: "", bit: "", list: [] });
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -60,13 +60,13 @@ export function TextPage({ pageKey }) {
     if (pageKey === "hubungi" || pageKey === "sokongan") {
       Promise.all([
         api.get("/contacts").catch(() => null),
+        api.get("/laman/quick-contacts").catch(() => null),
         api.get("/persatuan/inventory/list").catch(() => null),
-        api.get("/persatuan/bku/merchandise").catch(() => null),
-      ]).then(([c, inv, bku]) => {
+      ]).then(([c, qc, inv]) => {
         setContacts({
           bkk: c?.duty?.phone || c?.admin_phone || "",
           bit: inv?.bit_phone || "",
-          bku: bku?.default_phone || "",
+          list: qc?.items || [],
         });
       });
     }
@@ -99,16 +99,11 @@ export function TextPage({ pageKey }) {
                 <span>🚗 WhatsApp BKK (Pengangkutan) · {contacts.bkk}</span><i>›</i>
               </a>
             )}
-            {contacts.bit && (
-              <a href={waLink(contacts.bit, "Salam BIT PSSGUTM, saya ada pertanyaan / urusan logistik.")} target="_blank" rel="noreferrer">
-                <span>📦 WhatsApp BIT (Logistik &amp; Teknikal) · {contacts.bit}</span><i>›</i>
+            {contacts.list.map((c, idx) => (
+              <a key={idx} href={waLink(c.phone, c.message || `Salam ${c.label} PSSGUTM, saya ingin bertanya.`)} target="_blank" rel="noreferrer">
+                <span>💬 WhatsApp {c.label} · {c.phone}</span><i>›</i>
               </a>
-            )}
-            {contacts.bku && (
-              <a href={waLink(contacts.bku, "Salam BKU PSSGUTM, saya ingin bertanya mengenai merchandise.")} target="_blank" rel="noreferrer">
-                <span>🥋 WhatsApp BKU (Merchandise) · {contacts.bku}</span><i>›</i>
-              </a>
-            )}
+            ))}
             <Link to="/mt-biro"><span>👥 Senarai MT, Biro &amp; Satria</span><i>›</i></Link>
             <Link to="/maklum-balas"><span>💬 Hantar Maklum Balas dalam App</span><i>›</i></Link>
           </div>

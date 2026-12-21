@@ -1997,12 +1997,63 @@ function Texts() {
   const toast = useToast();
   const [key, setKey] = useState("panduan");
   const [body, setBody] = useState("");
-  useEffect(() => { api.get(`/laman/page/${key}`).then((p) => setBody(p.body)).catch(fail); }, [key]);
+  const [qc, setQc] = useState([]);
+  useEffect(() => {
+    api.get(`/laman/page/${key}`).then((p) => setBody(p.body)).catch(fail);
+    if (key === "hubungi") {
+      api.get("/laman/quick-contacts").then((r) => setQc(r.items || [])).catch(() => {});
+    }
+  }, [key]);
+  const saveQc = () => {
+    const clean = qc.filter((x) => x.label.trim() && x.phone.trim());
+    api.put("/laman/quick-contacts", { items: clean })
+      .then((r) => { setQc(r.items || []); toast("Senarai Hubungi Pantas disimpan ✅"); })
+      .catch(fail);
+  };
   return (
-    <div className="card">
-      <div className="seg">{[["panduan", "Panduan"], ["hubungi", "Hubungi"], ["sokongan", "Sokongan"]].map(([k, l]) => <button key={k} className={key === k ? "on" : ""} onClick={() => setKey(k)}>{l}</button>)}</div>
-      <textarea rows={10} maxLength={8000} value={body} onChange={(e) => setBody(e.target.value)} />
-      <button className="btn" onClick={() => api.put(`/laman/page/${key}`, { body }).then(() => toast("Disimpan")).catch(fail)}>Simpan</button>
+    <div>
+      <div className="card">
+        <div className="seg">{[["panduan", "Panduan"], ["hubungi", "Hubungi"], ["sokongan", "Sokongan"]].map(([k, l]) => <button key={k} className={key === k ? "on" : ""} onClick={() => setKey(k)}>{l}</button>)}</div>
+        <textarea rows={10} maxLength={8000} value={body} onChange={(e) => setBody(e.target.value)} />
+        <button className="btn" onClick={() => api.put(`/laman/page/${key}`, { body }).then(() => toast("Disimpan")).catch(fail)}>Simpan</button>
+      </div>
+      {key === "hubungi" && (
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>📞 Senarai Nombor Hubungi Pantas</h3>
+          <p className="small muted">Nombor di bawah dipaparkan di halaman <b>Hubungi</b> untuk ahli terus WhatsApp. Anda boleh ubah, padam atau tambah sebanyak mana nombor.</p>
+          {qc.map((item, idx) => (
+            <div key={idx} style={{ display: "grid", gap: ".4rem", padding: ".6rem", marginBottom: ".5rem", borderRadius: 10, border: "1px solid var(--line)", background: "rgba(255,255,255,0.02)" }}>
+              <div style={{ display: "flex", gap: ".5rem", flexWrap: "wrap" }}>
+                <input
+                  style={{ flex: "1 1 160px" }}
+                  placeholder="Label (cth: BIT / BKU / Presiden)"
+                  value={item.label}
+                  onChange={(e) => setQc(qc.map((x, i) => (i === idx ? { ...x, label: e.target.value } : x)))}
+                />
+                <input
+                  style={{ flex: "1 1 130px" }}
+                  placeholder="No. Telefon (cth: 0138700633)"
+                  value={item.phone}
+                  onChange={(e) => setQc(qc.map((x, i) => (i === idx ? { ...x, phone: e.target.value } : x)))}
+                />
+              </div>
+              <div style={{ display: "flex", gap: ".5rem", alignItems: "center" }}>
+                <input
+                  style={{ flex: 1 }}
+                  placeholder="Mesej automatik WhatsApp (pilihan)"
+                  value={item.message || ""}
+                  onChange={(e) => setQc(qc.map((x, i) => (i === idx ? { ...x, message: e.target.value } : x)))}
+                />
+                <button type="button" className="btn ghost small" style={{ color: "#e74c3c" }} onClick={() => setQc(qc.filter((_, i) => i !== idx))}>Padam</button>
+              </div>
+            </div>
+          ))}
+          <div className="actions">
+            <button type="button" className="btn ghost small" onClick={() => setQc([...qc, { label: "", phone: "", message: "" }])}>+ Tambah Nombor</button>
+            <button type="button" className="btn small" onClick={saveQc}>Simpan Hubungi Pantas</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

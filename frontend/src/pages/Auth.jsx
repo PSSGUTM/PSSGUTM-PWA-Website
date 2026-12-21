@@ -23,10 +23,12 @@ function Field({ error, hint, children }) {
 export default function Auth({ onAuth, brand, initialMode = "login" }) {
   const [params] = useSearchParams();
   const [mode, setMode] = useState(initialMode);
+  const [regTab, setRegTab] = useState(params.get("alumni") === "1" ? "alumni" : "ahli");
   const { colleges, error: collegeErr } = useColleges();
   const [f, setF] = useState({
     name: "", short_name: "", block: "", point: "", member_no: "", phone: "", email: "", identifier: "", password: "", password2: "", gender: "",
     college: "", college_other: "", is_driver: params.get("driver") === "1", agree: false, privacy: false,
+    intake: "",
   });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,13 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
   try { memberRe = new RegExp(fmt.member_no_pattern); } catch { memberRe = /^SG\d{7}$/; }
   const phoneClean = f.phone.replace(/[\s-]/g, "");
   const errors = {};
-  if (mode === "register") {
+  if (mode === "register" && regTab === "alumni") {
+    if (f.name.trim().length < 2) errors.name = "Tulis nama penuh anda";
+    if (!PHONE_RE.test(phoneClean)) errors.phone = "Format tak betul. Contoh: 0123456789";
+    if (!g && !EMAIL_RE.test(f.email.trim())) errors.email = "Format emel tak betul. Contoh: nama@gmail.com";
+    if (!g && f.password.length < 8) errors.password = "Kata laluan mesti sekurang-kurangnya 8 aksara";
+    if (!g && f.password2 !== f.password) errors.password2 = "Kata laluan tak sama";
+  } else if (mode === "register") {
     if (f.name.trim().length < 2) errors.name = "Tulis nama penuh anda";
     if (f.short_name.trim().length < 2) errors.short_name = "Tulis nama pendek (cth Amir). Ini yang dilihat ahli & prebet lain";
     if (!f.is_driver && f.college && f.college !== "__other" && f.block.trim().length < 1) errors.block = "Tulis blok anda (cth B-12)";
@@ -54,7 +62,7 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
   const col = colleges.find((c) => c.code === f.college);
   const pts = (col?.points || []).filter((p) => !f.gender || p.gender === "any" || p.gender === f.gender);
   const needPoint = !f.is_driver && f.college !== "__other" && pts.length > 1;
-  if (mode === "register" && needPoint && !f.point) errors.point = "Pilih checkpoint (bus stop) anda";
+  if (mode === "register" && regTab === "ahli" && needPoint && !f.point) errors.point = "Pilih checkpoint (bus stop) anda";
   const show = (k) => (touched[k] || touched.__submit) && errors[k];
 
   async function google(credential) {
@@ -74,14 +82,24 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
     setErr("");
     setTouched((t) => ({ ...t, __submit: true }));
     if (Object.keys(errors).length) return setErr("Sila betulkan medan yang ditanda merah.");
-    if (mode === "register") {
+    if (mode === "register" && regTab === "ahli") {
       if (!f.privacy) return setErr("Sila setuju maklumat anda disimpan oleh BKK");
       if (!f.is_driver && !f.agree) return setErr("Sila setuju dengan syarat kemudahan");
       if (f.college === "__other" && !f.college_other.trim()) return setErr("Sila tulis nama kolej / tempat tinggal anda");
     }
     setBusy(true);
     try {
-      const data = g && mode === "register"
+      const data = mode === "register" && regTab === "alumni"
+        ? await api.post("/auth/register-alumni", {
+            name: f.name.trim(),
+            phone: phoneClean,
+            email: f.email.trim(),
+            password: f.password,
+            intake: f.intake.trim(),
+            member_no: f.member_no.trim(),
+            credential: g ? g.credential : null,
+          })
+        : g && mode === "register"
         ? await api.post("/auth/google", {
             credential: g.credential, name: f.name, member_no: f.member_no, phone: phoneClean, gender: f.gender || null,
             college_code: f.college && f.college !== "__other" ? f.college : null,
@@ -110,14 +128,69 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
         <Link to="/" className="back">← Laman utama</Link>
         <BrandMark brand={brand} size={84} />
         <h1>{(brand?.brand_name || "PSSGUTM").replace(/\s*transport/i, "").trim() || "PSSGUTM"}</h1>
-        <p>{mode === "login" ? "Selamat kembali ke gelanggang." : "Daftar sekali, urusan pengangkutan kami uruskan."}</p>
+        <p>{mode === "login" ? "Selamat kembali ke gelanggang." : "Daftar sekali untuk akses komuniti & aktiviti PSSGUTM."}</p>
       </div>
       <div className="motif-strip" />
 
       <form onSubmit={submit} className="card auth-card" noValidate>
+        {mode === "register" && (
+          <div style={{ marginBottom: ".9rem" }}>
+            <div className="small muted" style={{ textAlign: "center", marginBottom: ".45rem" }}>Pilih kategori pendaftaran anda:</div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: ".5rem" }}>
+              <button
+                type="button"
+                className={`btn ${regTab === "ahli" ? "" : "ghost"}`}
+                style={{ padding: ".65rem .4rem", fontSize: ".9rem" }}
+                onClick={() => { setRegTab("ahli"); setErr(""); }}
+              >
+                🥋 Ahli Semasa
+              </button>
+              <button
+                type="button"
+                className={`btn ${regTab === "alumni" ? "" : "ghost"}`}
+                style={{ padding: ".65rem .4rem", fontSize: ".9rem" }}
+                onClick={() => { setRegTab("alumni"); setErr(""); }}
+              >
+                🎓 Alumni (SSG)
+              </button>
+            </div>
+          </div>
+        )}
         {!g && <GoogleButton onCredential={google} text={mode === "login" ? "signin_with" : "signup_with"} />}
-        {g && <p className="okmsg small">✅ Emel Google disahkan: <b>{g.email}</b>. Lengkapkan maklumat ahli di bawah (tiada kata laluan diperlukan).</p>}
-        {mode === "register" ? (
+        {g && <p className="okmsg small">✅ Emel Google disahkan: <b>{g.email}</b>. Lengkapkan maklumat di bawah (tiada kata laluan diperlukan).</p>}
+        {mode === "register" && regTab === "alumni" ? (
+          <>
+            <div className="note small" style={{ margin: ".5rem 0 .8rem", background: "rgba(212,169,78,0.08)", borderColor: "rgba(212,169,78,0.35)" }}>
+              <b>🎓 Pendaftaran Ringkas Alumni PSSGUTM</b><br />
+              Isi maklumat asas di bawah untuk masuk ke app, lihat berita &amp; direktori alumni.
+            </div>
+            <Field error={show("name")}>
+              <input placeholder="Nama penuh anda" value={f.name} onChange={set("name")} onBlur={blur("name")} autoComplete="name" />
+            </Field>
+            <Field error={show("phone")} hint="Contoh: 0123456789">
+              <input placeholder="No. telefon (WhatsApp)" value={f.phone} onChange={set("phone")} onBlur={blur("phone")} autoComplete="tel" />
+            </Field>
+            <Field hint="Tahun / sesi masuk UTM jika ingat (pilihan, cth: 2018 atau 1819)">
+              <input placeholder="Tahun / Sesi masuk (pilihan)" maxLength={20} value={f.intake} onChange={set("intake")} />
+            </Field>
+            <Field hint="No. ahli SSG lama jika ingat (pilihan, boleh kosongkan)">
+              <input placeholder="No. ahli SSG (pilihan)" maxLength={32} value={f.member_no} onChange={set("member_no")} />
+            </Field>
+            {!g && (
+              <>
+                <Field error={show("email")} hint="Contoh: nama@gmail.com">
+                  <input type="email" placeholder="Emel anda" value={f.email} onChange={set("email")} onBlur={blur("email")} autoComplete="email" />
+                </Field>
+                <Field error={show("password")} hint="Sekurang-kurangnya 8 aksara">
+                  <PasswordInput placeholder="Kata laluan (min 8 huruf/nombor)" value={f.password} onChange={set("password")} onBlur={blur("password")} autoComplete="new-password" />
+                </Field>
+                <Field error={show("password2")}>
+                  <PasswordInput placeholder="Taip semula kata laluan" value={f.password2} onChange={set("password2")} onBlur={blur("password2")} autoComplete="new-password" />
+                </Field>
+              </>
+            )}
+          </>
+        ) : mode === "register" ? (
           <>
             <label className="check">
               <input type="checkbox" checked={f.is_driver} onChange={set("is_driver")} />

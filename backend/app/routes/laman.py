@@ -224,6 +224,51 @@ def set_page(key: str, data: TextIn, db: Session = Depends(get_db)):
     return {"ok": True}
 
 
+class QuickContactItem(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
+    phone: str = Field(min_length=5, max_length=30)
+    message: str = Field(default="", max_length=200)
+
+
+class QuickContactsIn(BaseModel):
+    items: list[QuickContactItem]
+
+
+def _default_quick_contacts(db: Session) -> list[dict]:
+    bit_s = db.get(models.Setting, "bit_phone")
+    bku_s = db.get(models.Setting, "bku_phone")
+    bit_p = (bit_s.value or "").strip() if bit_s and bit_s.value else "0138700633"
+    bku_p = (bku_s.value or "").strip() if bku_s and bku_s.value else "0192278390"
+    return [
+        {"label": "BIT (Logistik & Teknikal)", "phone": bit_p, "message": "Salam BIT PSSGUTM, saya ada pertanyaan / urusan logistik."},
+        {"label": "BKU (Merchandise)", "phone": bku_p, "message": "Salam BKU PSSGUTM, saya ingin bertanya mengenai merchandise."},
+    ]
+
+
+@router.get("/quick-contacts")
+def get_quick_contacts(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    s = db.get(models.Setting, "laman_quick_contacts")
+    if s and s.value:
+        try:
+            data = json.loads(s.value)
+            if isinstance(data, list):
+                return {"items": data}
+        except Exception:
+            pass
+    return {"items": _default_quick_contacts(db)}
+
+
+@router.put("/quick-contacts", dependencies=[Depends(require_persatuan_admin)])
+def set_quick_contacts(data: QuickContactsIn, db: Session = Depends(get_db)):
+    cleaned = [
+        {"label": x.label.strip(), "phone": x.phone.strip(), "message": x.message.strip()}
+        for x in data.items if x.label.strip() and x.phone.strip()
+    ]
+    _set(db, "laman_quick_contacts", json.dumps(cleaned, ensure_ascii=False))
+    db.commit()
+    return {"items": cleaned}
+
+
 class FeedbackIn(BaseModel):
     message: str = Field(min_length=3, max_length=1500)
 

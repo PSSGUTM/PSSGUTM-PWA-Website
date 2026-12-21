@@ -184,6 +184,79 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
     return TokenOut(access_token=create_token(user.id), user=user)
 
 
+class AlumniRegisterIn(BaseModel):
+    name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(min_length=8, max_length=20)
+    email: str = Field(default="", max_length=160)
+    password: str = Field(default="", max_length=128)
+    intake: str = Field(default="", max_length=20)
+    member_no: str = Field(default="", max_length=32)
+    credential: str | None = None
+
+
+@router.post("/register-alumni", response_model=TokenOut, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(rate_limit(10, 3600))])
+def register_alumni(data: AlumniRegisterIn, db: Session = Depends(get_db)):
+    """Pendaftaran ringkas khas untuk Alumni (SSG)."""
+    from ..models_main import Person
+    email_clean = data.email.strip().lower()
+    if data.credential:
+        try:
+            from .. import google_auth
+            info = google_auth.verify(data.credential)
+            email_clean = (info.get("email") or "").strip().lower()
+        except Exception as e:
+            raise HTTPException(401, f"Pengesahan Google gagal: {e}")
+    if not email_clean or "@" not in email_clean:
+        raise HTTPException(400, "Sila masukkan emel yang sah")
+    if not data.credential and len(data.password) < 8:
+        raise HTTPException(400, "Kata laluan mesti sekurang-kurangnya 8 aksara")
+    if db.query(models.User).filter(func.lower(models.User.email) == email_clean).first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Emel ini sudah didaftarkan. Sila log masuk.")
+
+    phone_clean = re.sub(r"[\s-]", "", data.phone.strip())
+    if not re.match(r"^(\+?60|0)1\d{8,9}$", phone_clean):
+        raise HTTPException(400, "Format nombor telefon tidak sah (cth: 0123456789)")
+
+    mno = data.member_no.strip().upper()
+    if not mno:
+        mno = f"SSG-{secrets.token_hex(3).upper()}"
+    while db.query(models.User).filter(models.User.member_no == mno).first():
+        mno = f"{mno}-{secrets.token_hex(2).upper()}"
+
+    p = db.query(Person).filter(func.lower(Person.email) == email_clean).first()
+    intake_clean = re.sub(r"\D", "", data.intake.strip())[:4]
+    if p is None:
+        p = Person(
+            name=data.name.strip().upper(),
+            member_no=data.member_no.strip().upper() or mno,
+            email=email_clean,
+            phone=phone_clean,
+            kind="SSG",
+            intake=intake_clean or "ALUMNI",
+            college="Alumni",
+            active=True,
+        )
+        db.add(p)
+        db.flush()
+
+    user = models.User(
+        name=data.name.strip(),
+        member_no=mno,
+        phone=phone_clean,
+        email=email_clean,
+        password_hash=hash_password(data.password or secrets.token_urlsafe(24)),
+        role=models.Role.member,
+        college_other="Alumni",
+        short_name=data.name.strip().split()[0][:40],
+        active=True,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return TokenOut(access_token=create_token(user.id), user=user)
+
+
 @router.post("/login", response_model=TokenOut, dependencies=[Depends(rate_limit(10, 60))])
 def login(data: LoginIn, db: Session = Depends(get_db)):
     ident = data.identifier.strip()

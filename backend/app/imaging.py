@@ -10,6 +10,8 @@ KEEP_PNG_PREFIXES = ("qr_", "payout_", "logo_", "orgchart_")   # padanan tepat; 
 
 
 def compress(content: bytes, ext: str, prefix: str = "") -> tuple[bytes, str]:
+    if prefix == "orgchart_":
+        return content, ext
     if ext not in (".jpg", ".png"):
         return content, ext
     try:
