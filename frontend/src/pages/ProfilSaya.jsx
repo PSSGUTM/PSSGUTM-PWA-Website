@@ -87,18 +87,12 @@ export function ProfilSaya({ user }) {
         </div>
       </div>
       <div className="card">
-        {p?.kind === "SG" && p.belt && (
-          <div style={{ marginBottom: ".5rem" }}>
-            <div className="row"><span className="muted">Bengkung</span><b>{p.belt}</b></div>
-            <BeltBar name={p.belt} color={p.belt_color} cularCount={p.belt_cular_count} cularColor={p.belt_cular_color} height={18} />
-          </div>
-        )}
         <div className="row"><span className="muted">Kolej</span><b>{p?.college || user.college || "–"}</b></div>
         {p?.study_level && <div className="row"><span className="muted">Peringkat pengajian</span><b>{p.study_level}</b></div>}
         <div className="row"><span className="muted">Telefon</span><b>{user.phone || p?.phone || "–"}</b></div>
         {p?.kind === "SG" && p.study_end && <div className="row"><span className="muted">Jangkaan tamat pengajian</span><b>{fmtDate(p.study_end)}</b></div>}
       </div>
-      {!p && <div className="note small">Emel anda belum ada dalam senarai ahli/alumni. Hubungi pentadbir supaya bengkung, jawatan dan kehadiran dipaparkan.</div>}
+      {!p && <div className="note small">Emel anda belum ada dalam senarai ahli/alumni. Hubungi pentadbir supaya jawatan dan kehadiran dipaparkan.</div>}
       {me.posts?.length > 0 && (
         <div className="card"><h3>Sejarah jawatan</h3>
           {me.posts.map((j) => (

@@ -103,7 +103,7 @@ function Ahli() {
               <b>{p.name}</b>{" "}
               <span className={`badge ${p.active ? "ok" : "warn"}`}>{p.active ? "Ahli Aktif" : "Ahli Bersekutu"}</span>{" "}
               {p.due && <span className="badge bad">Tamat pengajian</span>}<br />
-              <span className="small muted">{p.member_no} · {p.kind === "SG" ? `Ahli · ${p.belt || "tiada bengkung"}` : "Alumni"} · {p.email}</span>
+              <span className="small muted">{p.member_no} · {p.kind === "SG" ? "Ahli" : "Alumni"} · {p.email}</span>
             </div>
             <div style={{ flexShrink: 0, display: "flex", gap: ".4rem", flexWrap: "wrap" }}>
               <button className="btn ghost small" onClick={() => toggleActive(p)}>
@@ -248,11 +248,6 @@ function PersonForm({ init, belts, onClose, onSaved, onDeleted, onReassign }) {
         <label className="small">Peringkat pengajian<input value={f.study_level} onChange={set("study_level")} /></label>
         <label className="small">Kolej<input value={f.college} onChange={set("college")} /></label>
         <label className="small">Blok<input value={f.block} onChange={set("block")} /></label>
-      </>}
-      {f.kind === "SG" && <>
-        <label className="small">Bengkung semasa
-          <select value={f.belt_id} onChange={set("belt_id")}><option value="">(tiada)</option>{belts.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label className="small">Tarikh naik bengkung<input type="date" value={f.belt_date} onChange={set("belt_date")} /></label>
       </>}
       <label className="check"><input type="checkbox" checked={f.is_coach} onChange={set("is_coach")} /> Jurulatih</label>
       <label className="check"><input type="checkbox" checked={f.active} onChange={set("active")} /> Ahli Aktif (jika tidak ditanda = Ahli Bersekutu)</label>

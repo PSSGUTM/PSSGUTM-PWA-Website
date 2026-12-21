@@ -18,7 +18,7 @@ import Hadir from "./pages/Hadir.jsx";
 import FrontShell from "./components/FrontShell.jsx";
 import Beranda from "./pages/Beranda.jsx";
 import { NoticeList, NoticeDetail, TextPage, MaklumBalas, Simpanan, MerchandiseBKU } from "./pages/Laman.jsx";
-import { Direktori, MTBiro } from "./pages/Direktori.jsx";
+import { BengkungList, Direktori, MTBiro } from "./pages/Direktori.jsx";
 import { ProfilSaya, KehadiranSaya } from "./pages/ProfilSaya.jsx";
 import KodQR from "./pages/KodQR.jsx";
 import Pengangkutan from "./pages/Pengangkutan.jsx";
@@ -176,6 +176,7 @@ export default function App() {
         <Route path="/direktori" element={F("Direktori Ahli", <Direktori kind="SG" />)} />
         <Route path="/alumni" element={F("Alumni", <Direktori kind="SSG" />)} />
         <Route path="/mt-biro" element={F("MT dan Biro", <MTBiro />)} />
+        <Route path="/bengkung" element={F("Bengkung", <BengkungList />)} />
         <Route path="/pengumuman" element={F("Pengumuman", <NoticeList kind="pengumuman" />)} />
         <Route path="/pengumuman/:id" element={F("Pengumuman", <NoticeDetail kind="pengumuman" />)} />
         <Route path="/news" element={F("News", <NoticeList kind="kebajikan" />)} />

@@ -4,7 +4,7 @@ import { api, auth, fmtDate } from "../api.js";
 import { DESTS, FavPicker, loadFav } from "../components/FrontShell.jsx";
 import { imgUrl } from "../formapi.js";
 
-const GRID = ["simpanan", "aktivitiluar", "merchandise", "notifikasi", "direktori", "alumni", "mtbiro", "panduan", "hubungi", "maklum", "sokongan"];
+const GRID = ["simpanan", "aktivitiluar", "merchandise", "notifikasi", "direktori", "alumni", "mtbiro", "bengkung", "panduan", "hubungi", "maklum", "sokongan"];
 
 const loadCache = (k, fallback) => {
   try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; } catch { return fallback; }

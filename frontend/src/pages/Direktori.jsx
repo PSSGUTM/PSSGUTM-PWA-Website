@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from "react";
 import { api, auth } from "../api.js";
 import { imgUrl } from "../formapi.js";
 import ImageModal from "../components/ImageModal.jsx";
+import BeltBar from "../components/BeltBar.jsx";
 
 const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
@@ -176,6 +177,39 @@ export function MTBiro() {
             <div className="row small mt-row" key={x.title}>
               <span className="muted mt-role">{x.title}</span>
               <span className="mt-name">{x.names.join(", ")}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function BengkungList() {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    api.get("/persatuan/belts").then(setRows).catch(() => setRows([]));
+  }, []);
+  if (!rows) return <p className="muted">Memuatkan senarai bengkung…</p>;
+  return (
+    <div>
+      <div className="card" style={{ borderColor: "rgba(212,169,78,0.35)", background: "rgba(212,169,78,0.08)" }}>
+        <h3 style={{ margin: 0, color: "var(--primary)" }}>🥋 Peringkat Bengkung PSSGUTM</h3>
+        <p className="small muted" style={{ margin: ".35rem 0 0" }}>
+          Susunan peringkat bengkung silat yang boleh dicapai dalam persatuan (dari peringkat asas hingga tertinggi).
+        </p>
+      </div>
+      {rows.length === 0 ? (
+        <div className="card"><p className="small muted">Belum ada peringkat bengkung ditetapkan oleh pentadbir.</p></div>
+      ) : (
+        <div className="card">
+          {rows.map((b, idx) => (
+            <div key={b.id} style={{ padding: ".65rem 0", borderBottom: idx < rows.length - 1 ? "1px solid var(--line)" : "none" }}>
+              <div className="row" style={{ marginBottom: ".35rem" }}>
+                <b>{idx + 1}. {b.name}</b>
+                {b.cular_count > 0 && <span className="chip">{b.cular_count} cular</span>}
+              </div>
+              <BeltBar name={b.name} color={b.color} cularCount={b.cular_count} cularColor={b.cular_color} height={20} />
             </div>
           ))}
         </div>

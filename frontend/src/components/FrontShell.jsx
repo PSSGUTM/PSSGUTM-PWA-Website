@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
 import { imgUrl } from "../formapi.js";
-import { IconAdmin, IconBack, IconBell, IconBook, IconBox, IconBuilding, IconCar, IconChat, IconClock, IconCoin, IconGrad, IconHeart, IconHelp,
+import { IconAdmin, IconBack, IconBell, IconBelt, IconBook, IconBox, IconBuilding, IconCar, IconChat, IconClock, IconCoin, IconGrad, IconHeart, IconHelp,
   IconHome, IconLogout, IconMenu, IconPeople, IconPhone, IconPin, IconQR, IconShop, IconStar, IconUser } from "./Icons.jsx";
 
 // Semua destinasi muka depan. Empat pertama (lalai) atau pilihan ahli jadi "ikon kegemaran" di atas.
@@ -18,6 +18,7 @@ export const DESTS = [
   { key: "direktori", label: "Direktori Ahli", to: "/direktori", Icon: IconPeople },
   { key: "alumni", label: "Alumni", to: "/alumni", Icon: IconGrad },
   { key: "mtbiro", label: "MT dan Biro", to: "/mt-biro", Icon: IconBuilding },
+  { key: "bengkung", label: "Bengkung", to: "/bengkung", Icon: IconBelt },
   { key: "panduan", label: "Panduan", to: "/panduan", Icon: IconBook },
   { key: "hubungi", label: "Hubungi", to: "/hubungi", Icon: IconPhone },
   { key: "maklum", label: "Maklum Balas", to: "/maklum-balas", Icon: IconChat },
@@ -88,7 +89,7 @@ export default function FrontShell({ user, brand, onLogout, children, home = fal
   }, []);
   const logo = brand?.has_logo ? brand.logo_url : "/icon-192.png";
   const manage = perms && (perms.admin || perms.attendance || perms.inventory || perms.merchandise || perms.members || perms.laman || perms.finance);
-  const links = fav.map((k) => DESTS.find((d) => d.key === k)).concat(DESTS.filter((d) => !fav.includes(d.key) && ["simpanan", "kewangan", "aktivitiluar", "direktori", "alumni", "mtbiro", "panduan"].includes(d.key)));
+  const links = fav.map((k) => DESTS.find((d) => d.key === k)).concat(DESTS.filter((d) => !fav.includes(d.key) && ["simpanan", "kewangan", "aktivitiluar", "direktori", "alumni", "mtbiro", "bengkung", "panduan"].includes(d.key)));
   const go = (to) => { setOpen(false); navigate(to); };
   return (
     <div className="app fr">
