@@ -28,7 +28,7 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
   const [f, setF] = useState({
     name: "", short_name: "", block: "", point: "", member_no: "", phone: "", email: "", identifier: "", password: "", password2: "", gender: "",
     college: "", college_other: "", is_driver: params.get("driver") === "1", agree: false, privacy: false,
-    intake: "",
+    intake: "", study_end: "",
   });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -105,6 +105,7 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
             college_code: f.college && f.college !== "__other" ? f.college : null,
             college_other: f.college === "__other" ? f.college_other.trim() : null, is_driver: f.is_driver,
             short_name: f.short_name.trim(), block: f.block.trim(), pickup_point_id: f.point ? Number(f.point) : null,
+            study_end: f.study_end || null,
           })
         : mode === "login"
         ? await api.post("/auth/login", { identifier: f.identifier, password: f.password })
@@ -115,6 +116,7 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
             college_other: f.college === "__other" ? f.college_other.trim() : null,
             is_driver: f.is_driver, short_name: f.short_name.trim(), block: f.block.trim(),
             pickup_point_id: f.point ? Number(f.point) : null,
+            study_end: f.study_end || null,
           });
       onAuth(data);
     } catch (e2) {
@@ -245,6 +247,9 @@ export default function Auth({ onAuth, brand, initialMode = "login" }) {
             </Field>
             <Field error={show("email")} hint={g ? "" : "Contoh: nama@gmail.com"}>
               <input placeholder="Emel (cth nama@gmail.com)" type="email" value={f.email} onChange={set("email")} onBlur={blur("email")} disabled={!!g} autoComplete="email" />
+            </Field>
+            <Field hint="Jangkaan tarikh tamat pengajian di UTM (pilihan)">
+              <input type="date" value={f.study_end} onChange={set("study_end")} />
             </Field>
           </>
         ) : (

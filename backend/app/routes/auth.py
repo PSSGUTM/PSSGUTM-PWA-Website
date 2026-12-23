@@ -2,7 +2,7 @@ import hashlib
 import os
 import re
 import secrets
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -47,6 +47,7 @@ class RegisterIn(BaseModel):
     short_name: str = Field(default="", max_length=40)   # nama pendek (dipaparkan kepada ahli/prebet lain)
     block: str = Field(default="", max_length=40)        # blok / bilik di kolej
     pickup_point_id: int | None = None                   # checkpoint pilihan (jika kolej ada lebih satu)
+    study_end: date | None = None
 
     @field_validator("member_no")
     @classmethod
@@ -86,6 +87,7 @@ class UserOut(BaseModel):
     prebet_request: bool = False
     has_vehicle: bool = False
     avatar: str | None = None
+    study_end: date | None = None
 
     model_config = {"from_attributes": True}
 
@@ -179,6 +181,21 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
         svc._notify(db, user.id, "driver", "Lengkapkan profil prebet",
                     "Muat naik gambar lesen dan tarikh tamat di Profil, kemudian daftar kenderaan di tab Kenderaan.",
                     severity="task", link="/profil")
+    try:
+        from ..models_main import Person
+        person = db.query(Person).filter(
+            or_(func.lower(Person.email) == user.email.lower(), Person.member_no == user.member_no)
+        ).first()
+        if person and person.kind == "SG":
+            if data.study_end is not None:
+                person.study_end = data.study_end
+            elif not person.study_end:
+                svc._notify(db, user.id, "profile", "Isi tarikh tamat pengajian",
+                            "Sila lengkapkan jangkaan tarikh tamat pengajian anda di Profil.",
+                            severity="info", link="/profil", ref=f"study_end:{user.id}")
+            setattr(user, "study_end", person.study_end)
+    except Exception:
+        pass
     db.commit()
     db.refresh(user)
     return TokenOut(access_token=create_token(user.id), user=user)
@@ -394,6 +411,7 @@ class GoogleIn(BaseModel):
     short_name: str = Field(default="", max_length=40)
     block: str = Field(default="", max_length=40)
     pickup_point_id: int | None = None
+    study_end: date | None = None
 
 
 @router.get("/formats")
@@ -516,6 +534,7 @@ def google_login(data: GoogleIn, db: Session = Depends(get_db)):
             short_name=data.short_name,
             block=data.block,
             pickup_point_id=data.pickup_point_id,
+            study_end=data.study_end,
         )
     except ValueError as e:
         raise HTTPException(400, str(e))

@@ -238,7 +238,7 @@ export default function Setup({ onProfile }) {
     setErr(""); setMsg("");
     try {
       const u = await api.put("/profile", { name: profile.name, phone: profile.phone, gender: profile.gender || null, college_id: profile.college_id, college_other: profile.college_id ? null : (profile.college_other || null),
-        short_name: profile.short_name || "", block: profile.block || "", pickup_point_id: profile.pickup_point_id || null });
+        short_name: profile.short_name || "", block: profile.block || "", pickup_point_id: profile.pickup_point_id || null, study_end: profile.study_end || null });
       onProfile?.(u);
       setMsg("Disimpan ✅");
     } catch (e2) { setErr(e2.message); }
@@ -295,6 +295,10 @@ export default function Setup({ onProfile }) {
           </select>
         )}
         <input placeholder="Blok / bilik (cth B-12-3)" maxLength={40} value={profile.block || ""} onChange={(e) => setProfile({ ...profile, block: e.target.value })} />
+        <label className="small muted" style={{ display: "block", marginTop: ".5rem" }}>
+          Jangkaan tarikh tamat pengajian
+          <input type="date" value={profile.study_end || ""} onChange={(e) => setProfile({ ...profile, study_end: e.target.value || null })} />
+        </label>
         <p className="muted small" style={{ margin: ".3rem 0" }}>
           No. ahli: <b>{profile.member_no}</b> · {profile.email}
           <br />

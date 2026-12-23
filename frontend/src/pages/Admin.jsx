@@ -1035,10 +1035,10 @@ function Activities() {
                         {openManifest === ev.training_date ? "Tutup senarai" : "Lihat senarai"}
                       </button>
                       {ev.status === "open" && (
-                        <button className="link" onClick={() => api.post(`/admin/events/${ev.training_date}/finalise`).then(load).catch(fail)}>Sahkan senarai</button>
+                        <button className="link" onClick={() => api.post(`/admin/events/${ev.event_id}/finalise`).then(load).catch(fail)}>Sahkan senarai</button>
                       )}
                       {ev.status === "finalised" && (
-                        <button className="link" onClick={() => api.post(`/admin/events/${ev.training_date}/reopen`).then(load).catch(fail)}>Buka semula</button>
+                        <button className="link" onClick={() => api.post(`/admin/events/${ev.event_id}/reopen`).then(load).catch(fail)}>Buka semula</button>
                       )}
                     </span>
                   </div>

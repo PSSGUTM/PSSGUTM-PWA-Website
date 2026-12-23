@@ -586,6 +586,14 @@ def ensure_seed(db: Session) -> None:
     except Exception:
         db.rollback()
 
+    # 7. Bersihkan rekod akaun teknikal ADM_ daripada senarai ahli persatuan
+    try:
+        deleted = db.query(Person).filter(Person.member_no.like("ADM_%")).delete(synchronize_session=False)
+        if deleted:
+            db.commit()
+    except Exception:
+        db.rollback()
+
 
 def ensure_admin_user(db: Session) -> None:
     """Pastikan kedua-dua emel admin (persatuan + developer) diangkat terus menjadi Admin."""
@@ -1052,7 +1060,7 @@ def list_people(q: str = "", kind: str = "", active: str = "", due: bool = False
     if db.query(Person).count() == 0:
         migrate_legacy_members(db)
 
-    qs = db.query(Person)
+    qs = db.query(Person).filter(~Person.member_no.like("ADM_%"))
     if q.strip():
         like = f"%{q.strip().lower()}%"
         qs = qs.filter(func.lower(Person.name).like(like) | func.lower(Person.email).like(like)
@@ -1586,7 +1594,7 @@ def export_csv(db: Session = Depends(get_db)):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["no ahli", "nama", "jantina", "kolej", "emel", "telefon", "sesi", "jenis", "bengkung", "aktif"])
-    for p in db.query(Person).order_by(func.lower(Person.name)).all():
+    for p in db.query(Person).filter(~Person.member_no.like("ADM_%")).order_by(Person.member_no, func.lower(Person.name)).all():
         g = "lelaki" if p.gender == "male" else ("perempuan" if p.gender == "female" else "")
         w.writerow([
             p.member_no or "",
@@ -1618,7 +1626,7 @@ def export_excel(db: Session = Depends(get_db)):
     belts = {b.id: b for b in db.query(BeltLevel).all()}
     ws.append(["No Ahli", "Nama", "Emel", "Telefon", "Jantina", "Sesi Masuk", "Jenis", "Kolej", "Blok", "Bengkung", "Tarikh Bengkung", "Jurulatih", "Aktif"])
     people_map = {}
-    for p in db.query(Person).order_by(func.lower(Person.name)).all():
+    for p in db.query(Person).filter(~Person.member_no.like("ADM_%")).order_by(Person.member_no, func.lower(Person.name)).all():
         people_map[p.id] = p
         b = belts.get(p.belt_id) if p.belt_id else None
         ws.append([
@@ -2274,7 +2282,7 @@ def _dir_item(db, p: Person, with_posts: bool = True, avatar: str = "") -> dict:
 def directory(q: str = "", kind: str = "SG", session: str = "", limit: int = 200,
               user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Direktori ahli/alumni untuk semua ahli: nama, sesi, kolej, jawatan sahaja (tiada telefon/emel)."""
-    qs = db.query(Person).filter(Person.kind == ("SSG" if kind == "SSG" else "SG"))
+    qs = db.query(Person).filter(Person.kind == ("SSG" if kind == "SSG" else "SG"), ~Person.member_no.like("ADM_%"))
     if q.strip():
         qs = qs.filter(func.lower(Person.name).like(f"%{q.strip().lower()}%"))
     if session:

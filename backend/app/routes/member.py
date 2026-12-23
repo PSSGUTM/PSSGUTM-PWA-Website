@@ -23,6 +23,7 @@ class ProfileUpdate(BaseModel):
     short_name: str | None = Field(default=None, max_length=40)
     block: str | None = Field(default=None, max_length=40)
     pickup_point_id: int | None = None
+    study_end: date | None = None
 
     @field_validator("phone")
     @classmethod
@@ -32,11 +33,24 @@ class ProfileUpdate(BaseModel):
 
 @router.get("/profile", response_model=UserOut)
 def get_profile(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    from sqlalchemy import func, or_
+    from ..models_main import Person
     from .persatuan import sync_transport_admin
     if sync_transport_admin(db, user):
         db.commit()
         db.refresh(user)
     user.has_vehicle = db.query(models.Vehicle).filter_by(driver_id=user.id).first() is not None
+    person = db.query(Person).filter(
+        or_(func.lower(Person.email) == user.email.lower(), Person.member_no == user.member_no)
+    ).first()
+    user.study_end = person.study_end if (person and person.kind == "SG") else None
+    if person and person.kind == "SG" and not person.study_end and not (user.member_no or "").startswith("ADM_"):
+        svc._notify(
+            db, user.id, "profile", "Isi tarikh tamat pengajian",
+            "Sila lengkapkan jangkaan tarikh tamat pengajian anda di Profil.",
+            severity="info", link="/profil", ref=f"study_end:{user.id}",
+        )
+        db.commit()
     return user
 
 
@@ -81,6 +95,7 @@ def update_profile(data: ProfileUpdate, user: models.User = Depends(get_current_
             if ev is not None and ev.status == models.EventStatus.open:
                 ev_b.pickup_point_id = user.pickup_point_id
 
+    study_end_val = None
     # Selaraskan profil ke jadual Person (Pengurusan Persatuan)
     try:
         from sqlalchemy import func, or_
@@ -97,6 +112,10 @@ def update_profile(data: ProfileUpdate, user: models.User = Depends(get_current_
                 person.block = user.block
             if user.gender and not person.gender:
                 person.gender = user.gender.value
+            if data.study_end is not None and person.kind == "SG":
+                person.study_end = data.study_end
+                svc.resolve_warning(db, user.id, f"study_end:{user.id}")
+            study_end_val = person.study_end if person.kind == "SG" else None
     except Exception:
         pass
 
@@ -104,6 +123,7 @@ def update_profile(data: ProfileUpdate, user: models.User = Depends(get_current_
     if user.role == models.Role.driver:
         svc.sync_driver_vehicles(db, user)
     db.refresh(user)
+    user.study_end = study_end_val
     return user
 
 
