@@ -276,10 +276,16 @@ export default function ProgramLuar() {
                       )}
                       {d.payment.can_pay && !prog.fee_by_assoc && (
                         <>
+                          {prog.pay_info && (prog.pay_info.pay_bank || prog.pay_info.pay_account_no) && (
+                            <div className="small" style={{ marginTop: ".35rem" }}>
+                              🏦 {prog.pay_info.pay_bank} · <b>{prog.pay_info.pay_account_no}</b>
+                              {prog.pay_info.pay_account_name ? ` (${prog.pay_info.pay_account_name})` : ""}
+                            </div>
+                          )}
                           {qr ? (
-                            <div className="imgframe" style={{ marginTop: ".4rem" }}><img className="qrimg" src={qr} alt="QR bayaran aktiviti luar" /></div>
+                            <div className="imgframe" style={{ marginTop: ".4rem" }}><img className="qrimg" src={qr} alt="QR bayaran BKK" /></div>
                           ) : (
-                            <div className="muted" style={{ marginTop: ".2rem" }}>QR bayaran aktiviti luar belum dimuat naik oleh BKK.</div>
+                            <div className="muted" style={{ marginTop: ".2rem" }}>QR bayaran BKK belum dimuat naik.</div>
                           )}
                           <label className="btn small" style={{ display: "inline-block", marginTop: ".4rem", cursor: "pointer" }}>
                             📤 Upload Resit Bayaran

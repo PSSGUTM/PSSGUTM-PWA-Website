@@ -20,7 +20,7 @@ function PayInfo({ info }) {
   const any = info.pay_bank || info.pay_account_no || info.has_qr;
   return (
     <section className="card">
-      <h3>🏦 Akaun &amp; QR Bayaran Latihan Rasmi</h3>
+      <h3>🏦 Akaun &amp; QR Bayaran BKK</h3>
       {!any && <p className="small muted">Maklumat akaun persatuan belum ditetapkan. Hubungi bendahari.</p>}
       {(info.pay_bank || info.pay_account_no) && (
         <p className="small">{info.pay_bank} · <b>{info.pay_account_no}</b><br />{info.pay_account_name}</p>
@@ -77,11 +77,6 @@ export default function Bayaran() {
         <span className={`badge ${PAY[p.status][1]}`}>{PAY[p.status][0]}</span>
         {p.can_pay && <button className="btn" disabled={busy === p.id} onClick={() => pick(p)}>📤 Upload resit</button>}
       </div>
-      {p.is_activity && p.can_pay && (
-        p.has_activity_qr
-          ? <ActivityQr activityKey={p.activity_key} />
-          : <p className="small muted" style={{ marginTop: ".35rem" }}>QR bayaran aktiviti luar belum dimuat naik oleh BKK.</p>
-      )}
       {p.can_pay && <p className={`small ${p.overdue ? "error" : "muted"}`}>{p.overdue ? "Lewat: tunggakan. " : ""}Bayar sebelum {new Date(p.deadline).toLocaleString("ms-MY", { weekday: "long", day: "numeric", month: "numeric", hour: "numeric", minute: "2-digit" })}</p>}
       {p.status === "unpaid" && !p.can_pay && <p className="small muted">Dibuka selepas senarai disahkan.</p>}
     </div>

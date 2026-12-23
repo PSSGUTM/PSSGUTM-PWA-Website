@@ -1005,7 +1005,7 @@ function Activities() {
                   <div className="small">💸 {a.fee_by_assoc
                     ? <>Ditanggung persatuan{a.assoc_owed ? ` · persatuan perlu serah RM${a.assoc_owed.toFixed(2)} kepada BKK` : " · jumlah dikira selepas senarai disahkan"} · {a.assoc_settled ? "✅ sudah diserah" : "belum diserah"}{" "}
                       <button className="link" onClick={() => setFunding(a, undefined, !a.assoc_settled)}>{a.assoc_settled ? "Batal tanda" : "Tandakan sudah diserah"}</button></>
-                    : "Ahli bayar kepada BKK"}</div>
+                    : "Ahli bayar kepada BKK (guna akaun & QR rasmi BKK)"}</div>
                   <div className="small">{a.car_price != null ? `💰 Kereta RM${Number(a.car_price).toFixed(2)} sekenderaan (÷ kapasiti) · motosikal RM${Number(a.motor_price ?? 3).toFixed(2)}${a.km != null ? ` · ${a.km} km${a.km > (a.motor_max_km ?? 10) ? " (tiada motosikal)" : ""}` : ""}` : a.fee > 0 ? `💰 RM${a.fee.toFixed(2)} seorang setiap tarikh` : "🆓 Percuma"}</div>
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: ".4rem" }}>
@@ -1015,15 +1015,6 @@ function Activities() {
                   <button className="btn ghost small" onClick={() => openPickup(a)}>Tempat</button>
                   <button className="btn ghost small" onClick={() => openFee(a)}>Yuran</button>
                   <button className="btn ghost small" onClick={() => toggleAssoc(a)}>{a.fee_by_assoc ? "Ahli bayar" : "Persatuan tanggung"}</button>
-                  {!a.fee_by_assoc && (
-                    <label className="btn ghost small" style={{ cursor: "pointer" }}>
-                      {a.has_qr ? "🖼️ Tukar QR" : "📤 QR Bayaran"}
-                      <input type="file" accept="image/png,image/jpeg" hidden onChange={(e) => uploadQr(a, e)} />
-                    </label>
-                  )}
-                  {!a.fee_by_assoc && a.has_qr && (
-                    <button className="btn ghost small" onClick={() => delQr(a)}>Padam QR</button>
-                  )}
                   {allCancelled ? (
                     <button className="btn ghost small" onClick={() => reactivateAct(a)}>Teruskan Semula</button>
                   ) : (

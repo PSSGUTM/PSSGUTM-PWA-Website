@@ -114,7 +114,7 @@ def my_payments(user: models.User = Depends(get_current_user), db: Session = Dep
     for p in rows:
         act = svc.activity_session_on(db, user.id, p.training_date)
         akey = act.activity_group if act else None
-        qr_set = db.query(models.Setting).filter_by(key=f"activity_qr:{akey}").first() if akey else None
+        qr_set = db.get(models.Setting, "pay_qr_file")
         out.append({
             "id": p.id, "training_date": p.training_date.isoformat(), "amount": p.amount,
             "due": svc.payment_due(p), "status": p.status.value, "has_receipt": bool(p.receipt_path),
@@ -417,7 +417,8 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
         "car_price": go.car_price,
         "motor_price": go.motor_price,
         "fee_by_assoc": bool(go.fee_by_assoc),
-        "has_qr": bool((qr_s := db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()) and qr_s.value),
+        "has_qr": bool((qr_s := db.get(models.Setting, "pay_qr_file")) and qr_s.value),
+        "pay_info": read_settings(db) if (not go.fee_by_assoc and any((d.get("payment") or {}).get("can_pay") for d in days)) else None,
         "cutoff_time": svc.cutoff_str(db, key),
         "auto_finalise_time": svc.auto_finalise_str(db, key),
         "event_status": ev.status.value if ev else "open",
@@ -431,13 +432,10 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
 
 @router.get("/program/{key}/qr")
 def program_qr(key: str, user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    s = db.query(models.Setting).filter_by(key=f"activity_qr:{key}").first()
+    s = db.get(models.Setting, "pay_qr_file")
     if not s or not s.value:
-        raise HTTPException(404, "QR bayaran aktiviti luar belum dimuat naik")
-    path = storage.local_path(s.value)
-    if path is None:
-        raise HTTPException(404, "Fail QR tiada")
-    return FileResponse(path)
+        raise HTTPException(404, "QR bayaran BKK belum dimuat naik")
+    return storage.serve(s.value, "Fail QR hilang")
 
 
 class ProgramConfirmIn(BaseModel):
