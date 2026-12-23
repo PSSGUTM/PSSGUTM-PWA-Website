@@ -2181,14 +2181,25 @@ def manifest(db: Session, d: date, vehicle_ids: set[int] | None = None, for_driv
     for uid, bs in by_user.items():
         u, first = users[uid], bs[0]
         col = colleges.get(u.college_id)
+        cp = pickup_label(first, pts)
+        if not cp:
+            pt_u = pts.get(u.pickup_point_id)
+            if pt_u is None and u.college_id:
+                pt_u = next(
+                    (pt for pt in pts.values()
+                     if pt.active and pt.college_id == u.college_id
+                     and (pt.gender == Gender.any or pt.gender == u.gender)),
+                    None,
+                )
+            cp = pt_u.name if pt_u is not None else ((col.code if col else u.college_other) or None)
         item = {"user_id": uid, "name": short(u) if for_driver else u.name, "short_name": short(u),
                 "full_name": u.name, "block": u.block or "", "phone": u.phone,
                 "member_no": "" if for_driver else u.member_no,
                 "gender": u.gender.value if u.gender else None,
                 "college": "Tempat lain" if first.pickup_place else (college_group(col.code) if col else None),
                 "category": None if first.pickup_place else (col.category if col else None),
-                "checkpoint": pickup_label(first, pts),
-                "places": {b.direction.value: pickup_label(b, pts) for b in bs},
+                "checkpoint": cp,
+                "places": {b.direction.value: (pickup_label(b, pts) or cp) for b in bs},
                 "directions": sorted(b.direction.value for b in bs)}
         if first.vehicle_id:
             cars[first.vehicle_id].append(item)

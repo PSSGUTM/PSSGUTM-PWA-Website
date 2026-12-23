@@ -348,9 +348,12 @@ export default function ProgramLuar() {
                 {o.pickups?.length > 0 ? (
                   <div style={{ marginTop: ".6rem" }}>
                     <b className="small">Senarai Penumpang ({o.pickups.length}):</b>
-                    {o.pickups.map((p, idx) => (
-                      <div key={idx} className="small muted">{idx + 1}. {p.name} ({p.checkpoint}) · {p.directions.map((x) => DIR[x]).join("+")}</div>
-                    ))}
+                    {o.pickups.map((p, idx) => {
+                      const loc = p.checkpoint || p.college || p.block || "";
+                      return (
+                        <div key={idx} className="small muted">{idx + 1}. {p.name}{loc ? ` (${loc})` : ""} · {p.directions.map((x) => DIR[x]).join("+")}</div>
+                      );
+                    })}
                   </div>
                 ) : o.event_status === "finalised" && confirmed && (
                   <div className="note small muted" style={{ marginTop: ".6rem" }}>
