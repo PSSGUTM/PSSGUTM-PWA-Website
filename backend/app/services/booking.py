@@ -1385,6 +1385,8 @@ def set_skip(db: Session, user: models.User, d: date, skip: bool) -> int:
         raise ValueError(f"Pilihan ditutup pada {fmt12(_hm(cutoff_str(db, ag)))} hari latihan. Sila hubungi BKK jika ada perubahan.")
     if ev.status == EventStatus.finalised:
         raise ValueError("Senarai dah disahkan dan kereta dikunci. Sila hubungi BKK jika tak dapat hadir.")
+    if not skip and not (user.pickup_point_id or (user.college_other or "").strip() or any(b.pickup_point_id or b.pickup_place for b in rows)):
+        raise ValueError("Sila isi checkpoint (bus stop) anda di Profil terlebih dahulu sebelum memohon pengangkutan.")
     for b in rows:
         b.status = to
         if skip:

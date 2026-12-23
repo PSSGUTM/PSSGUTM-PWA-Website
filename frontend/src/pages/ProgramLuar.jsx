@@ -213,6 +213,15 @@ export default function ProgramLuar() {
               </p>
               {prog.event_status === "cancelled" ? (
                 <p className="small muted">Program ini telah dibatalkan.</p>
+              ) : prog.has_checkpoint === false ? (
+                <div>
+                  <p className="small error" style={{ margin: "0 0 .5rem" }}>
+                    ⚠️ Sila isi checkpoint (bus stop) anda di Profil terlebih dahulu sebelum memohon pengangkutan.
+                  </p>
+                  <Link to="/profil" className="btn small" style={{ textDecoration: "none", display: "inline-block" }}>
+                    Isi Checkpoint di Profil →
+                  </Link>
+                </div>
               ) : (
                 <div className="actions">
                   <button type="button" className="btn small" disabled={busy} onClick={() => confirmTransport(true)}>

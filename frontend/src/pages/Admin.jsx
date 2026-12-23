@@ -1,4 +1,5 @@
 import SeatMap from "../components/SeatMap.jsx";
+import { useToast } from "../components/Toast.jsx";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, fmtDate } from "../api.js";
@@ -435,7 +436,10 @@ function Payments() {
       {shown.map((p) => (
         <div className="card" key={p.id}>
           <div className="row"><b>{p.name}</b><span>{money(p.due)}</span></div>
-          <div className="small muted">{fmtDate(p.training_date)} · {p.status}{p.due < p.amount ? ` · kredit −${money(p.amount - p.due)}` : ""}</div>
+          <div className="small muted">
+            {p.activity_name && <span className="badge" style={{ marginRight: ".35rem" }}>📌 {p.activity_name}</span>}
+            {fmtDate(p.training_date)} · {p.status}{p.due < p.amount ? ` · kredit −${money(p.amount - p.due)}` : ""}
+          </div>
           <div className="actions">
             {p.has_receipt && <button className="btn ghost" onClick={() => api.openReceipt(p.id).catch(fail)}>🧾 Resit</button>}
             {p.status === "pending" && <>
@@ -850,6 +854,7 @@ function Eligibility() {
 }
 
 function Activities() {
+  const toast = useToast();
   const [rows, load] = useLoad("/admin/activities");
   const blank = { name: "", destination: "", go_date: "", return_date: "", pickup_start: "20:30", pickup_end: "20:45", return_time: "23:00", cutoff_time: "17:00", auto_finalise_time: "19:00", fee: "0", km: "", motor_max_km: "10", car_price: "", motor_price: "", pickup_mode: "kedua", gather_place: "", return_place: "", return_same: false, fee_by_assoc: false };
   const [f, setF] = useState(blank);
@@ -1043,7 +1048,7 @@ function Activities() {
                         <button className="link" onClick={() => api.post(`/admin/events/${ev.event_id}/finalise`).then(load).catch(fail)}>Sahkan senarai</button>
                       )}
                       {ev.status === "finalised" && (
-                        <button className="link" onClick={() => api.post(`/admin/events/${ev.event_id}/reopen`).then(load).catch(fail)}>Buka semula</button>
+                        <button className="link" onClick={() => api.post(`/admin/events/${ev.event_id}/unfinalise`).then(load).catch(fail)}>Buka semula</button>
                       )}
                     </span>
                   </div>

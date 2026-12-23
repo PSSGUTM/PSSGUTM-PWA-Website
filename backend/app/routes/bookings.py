@@ -422,6 +422,7 @@ def get_program(key: str, user: models.User = Depends(get_current_user), db: Ses
         "auto_finalise_time": svc.auto_finalise_str(db, key),
         "event_status": ev.status.value if ev else "open",
         "can_book_pax": can_book_pax,
+        "has_checkpoint": bool(user.pickup_point_id or (user.college_other or "").strip()),
         "is_prebet": is_prebet,
         "days": days,
         "prebet_days": prebet_days,
@@ -457,6 +458,8 @@ def confirm_program(key: str, data: ProgramConfirmIn, user: models.User = Depend
     is_prebet = user.role == models.Role.driver or (user.role == models.Role.admin and has_veh)
     if is_prebet and not user.passenger_ok:
         raise HTTPException(403, "Prebet sahaja tidak menempah sebagai penumpang")
+    if data.join and not (user.pickup_point_id or (user.college_other or "").strip()):
+        raise HTTPException(400, "Sila isi checkpoint (bus stop) anda di Profil terlebih dahulu sebelum memohon pengangkutan.")
     for s in legs:
         if svc.member_closed(s.one_off_date, db, key):
             raise HTTPException(400, f"Tempahan ditutup pada {svc.fmt12(svc._hm(svc.cutoff_str(db, key)))} hari aktiviti. Sila hubungi BKK.")

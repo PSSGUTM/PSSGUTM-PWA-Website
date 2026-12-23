@@ -739,9 +739,16 @@ def payments(training_date: date | None = None, db: Session = Depends(get_db)):
     if training_date:
         q = q.filter(models.Payment.training_date == training_date)
     rows = q.order_by(models.Payment.training_date.desc(), models.User.name).limit(300).all()
-    return [{"id": p.id, "name": u.name, "member_no": u.member_no, "training_date": p.training_date.isoformat(),
-             "amount": p.amount, "due": svc.payment_due(p), "status": p.status.value,
-             "has_receipt": bool(p.receipt_path)} for p, u in rows]
+    out = []
+    for p, u in rows:
+        act = svc.activity_session_on(db, p.user_id, p.training_date)
+        out.append({
+            "id": p.id, "name": u.name, "member_no": u.member_no, "training_date": p.training_date.isoformat(),
+            "amount": p.amount, "due": svc.payment_due(p), "status": p.status.value,
+            "has_receipt": bool(p.receipt_path),
+            "activity_name": act.name.removesuffix(" (pergi)") if act else None,
+        })
+    return out
 
 
 @router.get("/payments/{pid}/receipt")

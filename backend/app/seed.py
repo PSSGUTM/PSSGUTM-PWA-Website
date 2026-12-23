@@ -38,7 +38,7 @@ CHECKPOINTS = [
     ("K10", Gender.male, "Bus Stop K10"),
     ("KTC", Gender.male, "Bus Stop Sebelah S38"),
     ("KTC", Gender.female, "Bus Stop S01"),
-    ("KTHO", Gender.female, "Bus Stop L12"),
+    ("KTHO", Gender.any, "Bus Stop L12"),
     ("KTR", Gender.male, "Bus Stop K11"),
     ("KTR", Gender.female, "Bus Stop K04"),
     ("KTF", Gender.female, "Arked Meranti"),

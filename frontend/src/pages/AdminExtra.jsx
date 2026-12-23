@@ -340,16 +340,29 @@ export function BackupBox() {
 /* ---------- Jumlah perlu dikutip / dibayar bagi setiap latihan yang telah disahkan ---------- */
 export function EventMoney() {
   const [evs] = useLoad("/admin/dashboard");
-  const fin = (evs || []).filter((e) => e.status === "finalised");
+  const [acts] = useLoad("/admin/activities");
+  const actFin = (acts || []).flatMap((a) =>
+    (a.events || [])
+      .filter((e) => e.status === "finalised")
+      .map((e) => ({ ...e, activity_name: a.name }))
+  );
+  const fin = [...(evs || []).filter((e) => e.status === "finalised"), ...actFin];
   if (!evs) return null;
   return (
     <section className="card">
-      <h3>💰 Jumlah ikut latihan</h3>
+      <h3>💰 Jumlah ikut latihan / aktiviti</h3>
       <p className="small muted">Dipaparkan selepas senarai disahkan (BKK atau auto). Sebelum itu ahli belum boleh bayar dan bendahari belum boleh bayar prebet.</p>
-      {fin.length === 0 && <p className="small">Tiada latihan yang telah disahkan lagi.</p>}
+      {fin.length === 0 && <p className="small">Tiada latihan atau aktiviti luar yang telah disahkan lagi.</p>}
       {fin.map((e) => (
         <div className="moneybox" key={e.event_id}>
-          <div><span className="small"><b>{fmtDate(e.training_date)}</b> · ahli perlu bayar</span><b>RM{(e.payments.to_collect ?? 0).toFixed(2)}</b><span className="small muted">{e.payments.members} ahli · masuk RM{e.payments.collected.toFixed(2)}</span></div>
+          <div>
+            <span className="small">
+              {e.activity_name ? <b>📌 {e.activity_name} · </b> : null}
+              <b>{fmtDate(e.training_date)}</b> · ahli perlu bayar
+            </span>
+            <b>RM{(e.payments.to_collect ?? 0).toFixed(2)}</b>
+            <span className="small muted">{e.payments.members} ahli · masuk RM{e.payments.collected.toFixed(2)}</span>
+          </div>
           <div><span className="small">Bayar prebet</span><b>RM{(e.payout_due ?? 0).toFixed(2)}</b><span className="small muted">tetap ikut kenderaan</span></div>
         </div>
       ))}
