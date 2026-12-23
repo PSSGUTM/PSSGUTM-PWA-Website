@@ -345,12 +345,16 @@ export default function ProgramLuar() {
                     </select>
                   </label>
                 )}
-                {o.pickups?.length > 0 && (
+                {o.pickups?.length > 0 ? (
                   <div style={{ marginTop: ".6rem" }}>
                     <b className="small">Senarai Penumpang ({o.pickups.length}):</b>
                     {o.pickups.map((p, idx) => (
                       <div key={idx} className="small muted">{idx + 1}. {p.name} ({p.checkpoint}) · {p.directions.map((x) => DIR[x]).join("+")}</div>
                     ))}
+                  </div>
+                ) : o.event_status === "finalised" && confirmed && (
+                  <div className="note small muted" style={{ marginTop: ".6rem" }}>
+                    ℹ️ Tiada penumpang yang perlu dibawa untuk kenderaan anda bagi aktiviti ini (penumpang telah disusun ke kenderaan lain).
                   </div>
                 )}
                 {o.ticks && (
