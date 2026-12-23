@@ -2232,6 +2232,7 @@ def manifest(db: Session, d: date, vehicle_ids: set[int] | None = None, for_driv
             "driver": {"name": short(drv) if for_driver else drv.name, "short_name": short(drv), "phone": drv.phone,
                        "gender": drv.gender.value if drv.gender else None, "is_borrowed": is_borrowed,
                        "owner_name": short(owner) if (is_borrowed and owner) else None} if drv else None,
+            "ticks": ticks_for(db, drv.id, d) if drv else {"arrived": None, "delivered": None},
             "passengers": sorted(pax, key=lambda x: (x["checkpoint"] or "", x["name"]))})
     return {"training_date": d.isoformat(), "event_status": ev.status.value if ev else None,
             "cars": out_cars, "unassigned": [] if vehicle_ids is not None else unassigned}

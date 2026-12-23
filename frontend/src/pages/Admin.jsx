@@ -42,6 +42,11 @@ function Manifest({ date, onChange }) {
             </span>
           )}
           <div className="small">{c.desc}</div>
+          {c.ticks && (
+            <div className="small muted">
+              {c.ticks.arrived ? "✅ Dah sampai" : "⏳ Belum sampai"} · {c.ticks.delivered ? "✅ Dah hantar" : "⏳ Belum hantar"}
+            </div>
+          )}
           {c.passengers.map((p) => (
             <div className="small" key={p.user_id}>{p.full_name || p.name} <span className="muted">({p.short_name})</span> ({p.college}) · 📍 {p.checkpoint}{p.block ? ` · blok ${p.block}` : ""} · {p.directions.map((d) => DIR[d]).join("+")} · <a href={`tel:${p.phone}`}>{p.phone}</a></div>
           ))}

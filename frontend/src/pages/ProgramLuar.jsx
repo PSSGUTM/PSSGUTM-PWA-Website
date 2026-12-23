@@ -364,11 +364,11 @@ export default function ProgramLuar() {
                 )}
                 {o.ticks && (
                   <div className="actions" style={{ marginTop: ".5rem" }}>
-                    <button className={`btn small ${o.ticks.arrived_at ? "" : "ghost"}`} disabled={busy} onClick={() => tick(o, "arrived", !o.ticks.arrived_at)}>
-                      {o.ticks.arrived_at ? "✓ Dah Sampai" : "Tanda Dah Sampai"}
+                    <button className={`btn small ${o.ticks.arrived ? "" : "ghost"}`} disabled={busy} onClick={() => tick(o, "arrived", !o.ticks.arrived)}>
+                      {o.ticks.arrived ? "✓ Dah Sampai" : "Tanda Dah Sampai"}
                     </button>
-                    <button className={`btn small ${o.ticks.dropped_at ? "" : "ghost"}`} disabled={busy} onClick={() => tick(o, "dropped", !o.ticks.dropped_at)}>
-                      {o.ticks.dropped_at ? "✓ Dah Hantar" : "Tanda Dah Hantar"}
+                    <button className={`btn small ${o.ticks.delivered ? "" : "ghost"}`} disabled={busy} onClick={() => tick(o, "delivered", !o.ticks.delivered)}>
+                      {o.ticks.delivered ? "✓ Dah Hantar" : "Tanda Dah Hantar"}
                     </button>
                   </div>
                 )}
