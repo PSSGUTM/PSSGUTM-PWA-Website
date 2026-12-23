@@ -708,18 +708,34 @@ def payment_due(pay: models.Payment) -> float:
     return max(0.0, round(pay.amount - pay.credit_applied, 2))
 
 
-def has_car(db: Session, user_id: int, d: date) -> bool:
-    return db.query(models.Booking).filter(
+def has_car(db: Session, user_id: int, d: date, session_id: int | None = None) -> bool:
+    q = db.query(models.Booking).filter(
         models.Booking.user_id == user_id, models.Booking.training_date == d,
         models.Booking.status == BookingStatus.confirmed,
-        or_(models.Booking.vehicle_id.isnot(None), models.Booking.ehailing.is_(True))).first() is not None
+        or_(models.Booking.vehicle_id.isnot(None), models.Booking.ehailing.is_(True)))
+    if session_id is not None:
+        q = q.filter(models.Booking.session_id == session_id)
+    return q.first() is not None
 
 
-def can_pay(db: Session, pay: models.Payment) -> bool:
-    ev = event_on(db, pay.training_date)
-    return bool(ev and ev.status == EventStatus.finalised
-                and pay.status in (PaymentStatus.unpaid, PaymentStatus.rejected)
-                and payment_due(pay) > 0 and has_car(db, pay.user_id, pay.training_date))
+def can_pay(db: Session, pay: models.Payment, session_id: int | None = None) -> bool:
+    if pay.status not in (PaymentStatus.unpaid, PaymentStatus.rejected) or payment_due(pay) <= 0:
+        return False
+    if session_id is not None:
+        ev = event_on(db, pay.training_date, session_id)
+        return bool(ev and ev.status == EventStatus.finalised
+                    and has_car(db, pay.user_id, pay.training_date, session_id=session_id))
+    bks = db.query(models.Booking).filter(
+        models.Booking.user_id == pay.user_id,
+        models.Booking.training_date == pay.training_date,
+        models.Booking.status == BookingStatus.confirmed,
+        or_(models.Booking.vehicle_id.isnot(None), models.Booking.ehailing.is_(True)),
+    ).all()
+    for b in bks:
+        ev = event_on(db, pay.training_date, b.session_id)
+        if ev and ev.status == EventStatus.finalised:
+            return True
+    return False
 
 
 # ---------------------------------------------------------------- kehadiran prebet (boleh / tak boleh bawa)

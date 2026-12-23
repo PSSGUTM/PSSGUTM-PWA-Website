@@ -75,7 +75,7 @@ def _bookings_out(db: Session, user: models.User, rows: list[models.Booking],
         if pay and pay.status != PaymentStatus.void:  # void (cth e-hailing / dibatalkan) tak dipaparkan
             g["payment"] = {"id": pay.id, "amount": pay.amount, "credit_applied": pay.credit_applied,
                             "due": svc.payment_due(pay), "status": pay.status.value,
-                            "can_pay": svc.can_pay(db, pay)}
+                            "can_pay": svc.can_pay(db, pay, session_id=b.session_id)}
     return list(grouped.values())
 
 
