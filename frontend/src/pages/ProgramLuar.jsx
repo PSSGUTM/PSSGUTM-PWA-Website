@@ -349,7 +349,9 @@ export default function ProgramLuar() {
                   <div style={{ marginTop: ".6rem" }}>
                     <b className="small">Senarai Penumpang ({o.pickups.length}):</b>
                     {o.pickups.map((p, idx) => {
-                      const loc = p.checkpoint || p.college || p.block || "";
+                      const cp = p.checkpoint || "";
+                      const col = p.college && !cp.toUpperCase().includes(p.college.toUpperCase()) ? p.college : "";
+                      const loc = [col, cp].filter(Boolean).join(" · ") || p.block || "";
                       return (
                         <div key={idx} className="small muted">{idx + 1}. {p.name}{loc ? ` (${loc})` : ""} · {p.directions.map((x) => DIR[x]).join("+")}</div>
                       );

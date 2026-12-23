@@ -2190,7 +2190,7 @@ def manifest(db: Session, d: date, vehicle_ids: set[int] | None = None, for_driv
                      if pt.active and pt.college_id == u.college_id
                      and (pt.gender == Gender.any or pt.gender == u.gender)),
                     None,
-                )
+                ) or next((pt for pt in pts.values() if pt.active and pt.college_id == u.college_id), None)
             cp = pt_u.name if pt_u is not None else ((col.code if col else u.college_other) or None)
         item = {"user_id": uid, "name": short(u) if for_driver else u.name, "short_name": short(u),
                 "full_name": u.name, "block": u.block or "", "phone": u.phone,
